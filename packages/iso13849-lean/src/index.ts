@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Diagnostic, Model, SafetyFunction, Subsystem } from '../../core-schema/src/index.ts';
+import type { Component, Diagnostic, Model, SafetyFunction, Subsystem, Usage } from '../../core-schema/src/index.ts';
 
 export const KERNEL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -19,31 +19,52 @@ const CAT: Record<string, string> = { B: '.B', '1': '.one', '2': '.two', '3': '.
 
 const lstr = (s: string) => JSON.stringify(s); // JSON escapes are valid Lean string escapes for our input
 
-function nat(n: number | undefined, what: string): string {
-  const v = n ?? 0;
-  if (!Number.isInteger(v) || v < 0) throw new Error(`${what} must be a natural number (got ${v})`);
-  return String(v);
+/**
+ * Exact Lean rational for a number from YAML. The number's shortest decimal
+ * representation (what the human wrote, e.g. 2.31e-9) is converted digit by
+ * digit, so no binary floating-point rounding enters the kernel.
+ */
+export function ratLit(x: number, what: string): string {
+  if (!Number.isFinite(x) || x < 0) throw new Error(`${what} must be a non-negative number (got ${x})`);
+  const m = /^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/.exec(String(x));
+  if (!m) throw new Error(`${what}: cannot convert ${x} to a rational`);
+  const frac = m[2] ?? '';
+  const digits = BigInt((m[1] + frac).replace(/^0+(?=\d)/, ''));
+  const exp = Number(m[3] ?? 0) - frac.length;
+  return exp >= 0 ? `(${digits * 10n ** BigInt(exp)} : Rat)` : `((${digits} : Rat) / ${10n ** BigInt(-exp)})`;
 }
+
+const CCF: Record<string, string> = {
+  separation: '.separation', diversity: '.diversity', design_protection: '.designProtection', well_tried: '.wellTried',
+  fmea: '.fmea', competence: '.competence', emc_contamination: '.emcContamination', environment: '.environment',
+};
+
+function component(c: Component, u: Usage | undefined): string {
+  const rel = c.b10d !== undefined
+    ? `.b10d ${ratLit(c.b10d, 'b10d')} { daysPerYear := ${ratLit(u?.days_per_year ?? 0, 'days_per_year')}, hoursPerDay := ${ratLit(u?.hours_per_day ?? 0, 'hours_per_day')}, cycleSeconds := ${ratLit(u?.cycle_seconds ?? 0, 'cycle_seconds')} }`
+    : `.mttfd ${ratLit(c.mttfd_years ?? 0, 'mttfd_years')}`;
+  const dc = c.dc_percent !== undefined ? `some (${ratLit(c.dc_percent, 'dc_percent')} / 100)` : 'none';
+  return `{ id := ${lstr(c.id)}, reliability := ${rel}, dc := ${dc} }`;
+}
+
+const opt = (v: string | undefined) => (v === undefined ? 'none' : `some ${v}`);
 
 function subsystem(ss: Subsystem): string {
   if (ss.pl_declared) {
-    return `{ id := ${lstr(ss.id)}, role := ${lstr(ss.role)}, realisation := .declared .${ss.pl_declared} ${lstr(ss.reference ?? '')} }`;
+    const pfh = ss.pfh_declared !== undefined ? `(some ${ratLit(ss.pfh_declared, 'pfh_declared')})` : 'none';
+    return `{ id := ${lstr(ss.id)}, role := ${lstr(ss.role)}, realisation := .declared .${ss.pl_declared} ${pfh} ${lstr(ss.reference ?? '')} }`;
   }
-  const u = ss.usage;
-  const comps = (ss.components ?? []).map((c) => {
-    const rel = c.b10d !== undefined
-      ? `.b10d ${nat(c.b10d, 'b10d')} { daysPerYear := ${nat(u?.days_per_year, 'days_per_year')}, hoursPerDay := ${nat(u?.hours_per_day, 'hours_per_day')}, cycleSeconds := ${nat(u?.cycle_seconds, 'cycle_seconds')} }`
-      : `.mttfd ${nat(c.mttfd_years, 'mttfd_years')}`;
-    return `{ id := ${lstr(c.id)}, reliability := ${rel} }`;
-  });
-  // DC is declared in percent with up to one decimal; per mille is rounded DOWN (conservative).
-  const dcPermille = Math.floor((ss.dc_avg_percent ?? 0) * 10 + 1e-9);
+  const comps = (cs: Component[] | undefined) => `[${(cs ?? []).map((c) => component(c, ss.usage)).join(',\n        ')}]`;
   return [
     `{ id := ${lstr(ss.id)}, role := ${lstr(ss.role)}, realisation := .designed {`,
-    `      category := ${CAT[String(ss.category)]}, channels := ${nat(ss.channels, 'channels')},`,
-    `      components := [${comps.join(',\n        ')}],`,
-    `      dcPermille := ${dcPermille}, ccfScore := ${nat(ss.ccf_score, 'ccf_score')},`,
-    `      wellTried := ${ss.well_tried ? 'true' : 'false'}, testEquipment := ${ss.test_equipment ? 'true' : 'false'} } }`,
+    `      category := ${CAT[String(ss.category)]}, channels := ${ss.channels ?? 1},`,
+    `      channelA := ${comps(ss.components)},`,
+    `      channelB := ${comps(ss.components_b)},`,
+    `      dcDeclared := ${opt(ss.dc_avg_percent !== undefined ? `(${ratLit(ss.dc_avg_percent, 'dc_avg_percent')} / 100)` : undefined)},`,
+    `      ccfMeasures := [${(ss.ccf_measures ?? []).map((m) => CCF[m]).join(', ')}], ccfDeclared := ${opt(ss.ccf_score !== undefined ? String(ss.ccf_score) : undefined)},`,
+    `      wellTried := ${!!ss.well_tried}, testEquipment := ${!!ss.test_equipment},`,
+    `      testRateRatio := ${opt(ss.test_rate_ratio !== undefined ? ratLit(ss.test_rate_ratio, 'test_rate_ratio') : undefined)}, testOnDemand := ${!!ss.test_on_demand},`,
+    `      testChannelMttfd := ${opt(ss.test_channel_mttfd_years !== undefined ? ratLit(ss.test_channel_mttfd_years, 'test_channel_mttfd_years') : undefined)} } }`,
   ].join('\n');
 }
 
@@ -67,6 +88,8 @@ export function compileLean(model: Model): LeanCompileResult {
     '',
     'namespace Machine',
     '',
+    `def edition : Edition := .e${model.machine.editions['iso13849-1']}`,
+    '',
   ];
   const sfs = model.safetyFunctions;
   sfs.forEach((sf: SafetyFunction, i) => {
@@ -74,15 +97,15 @@ export function compileLean(model: Model): LeanCompileResult {
     out.push(`/-- ${sf.id}: ${sf.name.replace(/-\//g, '- /')} (${sf.source.file}:${sf.source.line}) -/`);
     out.push(`def ${leanName(i)} : SafetyFunction := {`);
     out.push(`  id := ${lstr(sf.id)}, name := ${lstr(sf.name)},`);
-    out.push(`  risk := ⟨.${p.S}, .${p.F}, .${p.P}⟩,`);
+    out.push(`  risk := ⟨.${p.S}, .${p.F}, .${p.P}⟩, occurrenceLow := ${p.occurrence_low ? 'true' : 'false'},`);
     out.push(`  subsystems := [`);
     out.push(sf.subsystems.map((ss) => '    ' + subsystem(ss)).join(',\n'));
     out.push('  ] }', '');
   });
-  out.push(`#eval OpenSafety.ISO13849.Report.emit [${sfs.map((_, i) => leanName(i)).join(', ')}]`, '');
+  out.push(`#eval OpenSafety.ISO13849.Report.emit edition [${sfs.map((_, i) => leanName(i)).join(', ')}]`, '');
   sfs.forEach((sf, i) => {
-    out.push(`/-- ${sf.id} meets its PLr (ISO 13849-1:2015, 4.5.1 / 4.7). -/`);
-    out.push(`theorem ${leanName(i)}_meets_PLr : (evaluate ${leanName(i)}).pass = true := by decide`, '');
+    out.push(`/-- ${sf.id} meets its PLr (ISO 13849-1:${model.machine.editions['iso13849-1']}); PFH bounds evaluated by the kernel. -/`);
+    out.push(`theorem ${leanName(i)}_meets_PLr : (evaluate edition ${leanName(i)}).pass = true := by decide +kernel`, '');
   });
   out.push('end Machine', '');
   const text = out.join('\n');
@@ -94,15 +117,17 @@ export function compileLean(model: Model): LeanCompileResult {
   return { text, theoremLines };
 }
 
-export interface LeanFinding { code: string; clause: string; subject: string; message: string }
+export interface LeanFinding { severity: 'error' | 'warning'; code: string; clause: string; subject: string; message: string }
 export interface LeanSubsystemResult {
-  id: string; role: string; category: string | null; mttfd_years: number | null;
-  mttfd_band: string | null; dc_band: string | null; pl: string | null; findings: LeanFinding[];
+  id: string; role: string; category: string | null; mttfd_years: string | null; mttfd_band: string | null;
+  dc_percent: string | null; dc_band: string | null; ccf: number | null;
+  pfh_lo: string | null; pfh_hi: string | null; pl: string | null; findings: LeanFinding[];
 }
 export interface LeanSFResult {
-  id: string; risk: string; plr: string; achieved: string | null; pass: boolean;
+  id: string; risk: string; occurrence_low: boolean; plr: string;
+  pfh_lo: string | null; pfh_hi: string | null; achieved: string | null; pass: boolean;
   subsystems: LeanSubsystemResult[]; findings: LeanFinding[];
-  /** set by the runner: whether the Lean kernel accepted the theorem `(evaluate sf).pass = true` */
+  /** set by the runner: whether the Lean kernel accepted the theorem `(evaluate edition sf).pass = true` */
   proved: boolean;
   theorem: string;
 }
@@ -177,7 +202,7 @@ export function runLean(model: Model, outDir: string): LeanRunResult {
   for (const res of results) {
     const sf = model.safetyFunctions.find((s) => s.id === res.id)!;
     for (const f of res.findings) {
-      diagnostics.push({ severity: 'error', code: f.code, clause: f.clause, message: f.message, subject: res.id, related: f.subject !== res.id ? f.subject : undefined, source: sf.source, origin: 'lean' });
+      diagnostics.push({ severity: f.severity, code: f.code, clause: f.clause, message: f.message, subject: res.id, related: f.subject !== res.id ? f.subject : undefined, source: sf.source, origin: 'lean' });
     }
     // consistency between the evaluated report and the kernel-checked theorem
     if (res.pass !== res.proved) {

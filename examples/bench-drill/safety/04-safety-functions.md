@@ -4,6 +4,10 @@ Both safety functions share the safety relay (logic) and the two redundant
 contactors K1/K2 with feedback monitoring (output). Reliability figures are
 illustrative manufacturer-style values, not real data sheets.
 
+PL achieved is computed like SISTEMA: PFH per subsystem from category, MTTFd
+and DCavg (Markov models, kernel-checked upper bound), summed over the
+subsystems of each safety function.
+
 ## SF-01 Guard interlock
 
 Opening the chuck guard stops the spindle motor and prevents start-up while
@@ -29,20 +33,26 @@ subsystems:
     channels: 2
     components:
       - id: B1
+        description: interlock switch, positive opening
         b10d: 2000000
+        dc_percent: 90
         source: manufacturer data sheet (illustrative)
+      - id: X1
+        description: cable and connector, fault exclusion not claimed
+        mttfd_years: 1000
+        dc_percent: 60
     usage:
       days_per_year: 220
       hours_per_day: 8
       cycle_seconds: 960
-    dc_avg_percent: 90
-    ccf_score: 75
+    ccf_measures: [separation, design_protection, well_tried, competence, emc_contamination]
     well_tried: true
   - id: SF01-LOGIC
     role: logic
     device: safety_logic_unit
     pl_declared: e
-    reference: safety relay data sheet, PL e / Cat. 4 (illustrative)
+    pfh_declared: 2.31e-9
+    reference: safety relay data sheet, PL e / Cat. 4, PFH 2.31e-9 (illustrative)
     supplier_doc: relay maker EU DoC 2025-031
   - id: SF01-OUT
     role: output
@@ -98,7 +108,8 @@ subsystems:
     role: logic
     device: safety_logic_unit
     pl_declared: e
-    reference: safety relay data sheet, PL e / Cat. 4 (illustrative)
+    pfh_declared: 2.31e-9
+    reference: safety relay data sheet, PL e / Cat. 4, PFH 2.31e-9 (illustrative)
     supplier_doc: relay maker EU DoC 2025-031
   - id: SF02-OUT
     role: output

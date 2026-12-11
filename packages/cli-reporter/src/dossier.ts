@@ -120,23 +120,29 @@ export function renderDossier(r: CheckResult): string {
   }
 
   // 6
-  L.push('## 6. Safety functions (EN ISO 13849-1)', '');
-  L.push('PLr from the risk graph (Annex A); PL achieved by the simplified procedure (4.5.4) and series combination (6.3). Each verdict is a theorem checked by the Lean 4 kernel (`by decide`).', '');
+  const edition = mf.editions['iso13849-1'];
+  L.push(`## 6. Safety functions (EN ISO 13849-1:${edition})`, '');
+  L.push('PLr from the risk graph (Annex A). PL achieved by the quantitative method: PFH of each subsystem from category, MTTFd and DCavg (Markov models of the designated architectures, Annex K equivalent), summed over the subsystems; the PL is the lower of the PL of the total PFH and the lowest subsystem PL. Every verdict is a theorem checked by the Lean 4 kernel (`decide +kernel`); PFH values are kernel-proved upper bounds.', '');
   for (const sf of m.safetyFunctions) {
     const res = lean.find((x) => x.id === sf.id);
     L.push(`### ${sf.id} — ${sf.name}`, '');
     L.push(table(['Item', 'Value'], [
       ['Kind', sf.kind], ['Hazards', sf.hazards.join(', ')],
       ['Risk graph', `${sf.plr_inputs.S} ${sf.plr_inputs.F} ${sf.plr_inputs.P} — ${sf.plr_inputs.rationale}`],
-      ['PLr', res?.plr ?? '—'], ['PL achieved', res?.achieved ?? '—'],
+      ...(sf.plr_inputs.occurrence_low ? [['Low probability of occurrence (−1 level)', sf.plr_inputs.occurrence_low]] : []),
+      ['PLr', res?.plr ?? '—'],
+      ['PFH (total, upper bound)', res?.pfh_hi ? `${res.pfh_hi} /h` : '—'],
+      ['PL achieved', res?.achieved ?? '—'],
       ['Verdict', res ? (res.proved ? `PASS — theorem \`${res.theorem}\` proved` : `FAIL — theorem \`${res.theorem}\` not provable`) : 'not evaluated'],
     ]), '');
     if (res) {
-      L.push(table(['Subsystem', 'Role', 'Category', 'MTTFd per channel', 'DCavg', 'PL'],
+      L.push(table(['Subsystem', 'Role', 'Category', 'MTTFd per channel', 'DCavg', 'CCF', 'PFH ≤ (/h)', 'PL'],
         res.subsystems.map((ss) => {
           const decl = sf.subsystems.find((x) => x.id === ss.id);
           return [ss.id, ss.role, ss.category ?? `declared (${decl?.reference ?? ''})`,
-            ss.mttfd_years !== null ? `${ss.mttfd_years} y (${ss.mttfd_band ?? 'n/a'})` : '—', ss.dc_band ?? '—', ss.pl ?? '—'];
+            ss.mttfd_years !== null ? `${ss.mttfd_years} y (${ss.mttfd_band ?? 'n/a'})` : '—',
+            ss.dc_percent !== null ? `${ss.dc_percent} % (${ss.dc_band})` : '—',
+            ss.ccf !== null ? String(ss.ccf) : '—', ss.pfh_hi ?? '—', ss.pl ?? '—'];
         })), '');
     }
   }

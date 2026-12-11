@@ -8,9 +8,13 @@
   moves the requirement up the scale. Severity counts twice because the graph
   places it at the root and separates the S1/S2 halves by two levels.
 
-  NOT encoded (open items): the 2023 edition's optional consideration of the
-  probability of occurrence of the hazardous event; risk-graph alternatives
-  from Type-C standards (those belong in sector packs).
+  Edition 2023 (Annex A): the probability of occurrence of the hazardous event
+  is assumed high by default; where it can justifiably be judged low, the PLr
+  from the graph may be reduced by one level (documented justification
+  required). Encoded in `requiredPLEd`.
+
+  NOT encoded (open items): risk-graph alternatives from Type-C standards
+  (those belong in sector packs).
 -/
 import OpenSafety.ISO13849.Basic
 
@@ -75,5 +79,22 @@ theorem requiredPL_S2_atLeast_c (f : Frequency) (p : Avoidance) :
 theorem requiredPL_S1_atMost_c (f : Frequency) (p : Avoidance) :
     PL.c.atLeast (requiredPL ⟨.S1, f, p⟩) = true := by
   cases f <;> cases p <;> rfl
+
+/-- PLr for an edition. `occurrenceLow` is only honoured by the 2023 edition; with
+    the 2015 edition the request is reported as a finding by the caller. -/
+def requiredPLEd (ed : Edition) (r : RiskParams) (occurrenceLow : Bool) : PL :=
+  let base := requiredPL r
+  if ed = .e2023 && occurrenceLow then PL.ofRank (base.rank - 1) else base
+
+/-- The occurrence reduction lowers PLr by at most one level and never raises it. -/
+theorem occurrence_reduction_bounded (s : Severity) (f : Frequency) (p : Avoidance) :
+    let base := requiredPL ⟨s, f, p⟩
+    let red := requiredPLEd .e2023 ⟨s, f, p⟩ true
+    base.atLeast red = true ∧ (red.rank + 1 ≥ base.rank) = true := by
+  cases s <;> cases f <;> cases p <;> decide
+
+/-- With the 2015 edition the flag has no effect. -/
+theorem occurrence_ignored_2015 (r : RiskParams) (b : Bool) : requiredPLEd .e2015 r b = requiredPL r := by
+  simp [requiredPLEd]
 
 end OpenSafety.ISO13849

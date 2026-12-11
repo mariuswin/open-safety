@@ -138,7 +138,7 @@ export function loadProject(dir: string): LoadResult {
       const where = `safety function ${s.id} subsystem ${ss.id}`;
       if (ss.pl_declared) {
         if (!ss.reference) err('MODEL-SUBSYSTEM', `${where}: pl_declared requires a "reference" (data sheet / certificate)`, s.source, s.id);
-        for (const k of ['category', 'channels', 'components', 'dc_avg_percent', 'ccf_score', 'usage'] as const) {
+        for (const k of ['category', 'channels', 'components', 'components_b', 'dc_avg_percent', 'ccf_score', 'ccf_measures', 'usage', 'test_rate_ratio', 'test_on_demand', 'test_channel_mttfd_years'] as const) {
           if (ss[k] !== undefined) err('MODEL-SUBSYSTEM', `${where}: "${k}" must not be combined with pl_declared`, s.source, s.id);
         }
         continue;
@@ -146,7 +146,10 @@ export function loadProject(dir: string): LoadResult {
       for (const k of ['category', 'channels', 'components'] as const) {
         if (ss[k] === undefined) err('MODEL-SUBSYSTEM', `${where}: either pl_declared or a designed subsystem with "${k}" is required`, s.source, s.id);
       }
-      for (const c of ss.components ?? []) {
+      if (ss.pfh_declared !== undefined) err('MODEL-SUBSYSTEM', `${where}: pfh_declared belongs to a declared subsystem (pl_declared)`, s.source, s.id);
+      if (ss.components_b && ss.channels !== 2) err('MODEL-SUBSYSTEM', `${where}: components_b requires channels: 2`, s.source, s.id);
+      if (ss.ccf_score !== undefined && ss.ccf_measures) err('MODEL-SUBSYSTEM', `${where}: give either ccf_score or ccf_measures, not both`, s.source, s.id);
+      for (const c of [...(ss.components ?? []), ...(ss.components_b ?? [])]) {
         const n = (c.mttfd_years !== undefined ? 1 : 0) + (c.b10d !== undefined ? 1 : 0);
         if (n !== 1) err('MODEL-SUBSYSTEM', `${where} component ${c.id}: give exactly one of mttfd_years or b10d`, s.source, s.id);
         if (c.b10d !== undefined && !ss.usage) err('MODEL-SUBSYSTEM', `${where} component ${c.id}: b10d requires the subsystem "usage" profile`, s.source, s.id);

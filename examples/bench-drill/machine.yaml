@@ -21,6 +21,9 @@ characteristics:
   supply: 230 V / 50 Hz single phase
   mass_kg: 45
 
+editions:
+  iso13849-1: 2023            # or 2015; selects the kernel's edition-specific rules
+
 regulations: [eu-2023-1230]
 
 standards:

@@ -66,10 +66,24 @@ The full schema is `packages/core-schema/schema/open-safety.schema.json`;
 (`"1.5.1"`) and use only the YAML subset (no anchors, no `{a: 1}` flow maps,
 no tabs; `yes`/`no` are strings, not booleans).
 
-A subsystem is either **declared** (`pl_declared` + `reference`, for certified
-devices such as a safety relay) or **designed** (`category`, `channels`,
-`components` of one channel with `mttfd_years` or `b10d` + `usage`,
-`dc_avg_percent`, `ccf_score`, `well_tried`, `test_equipment`).
+`machine.yaml` selects the ISO 13849-1 edition (`editions: iso13849-1: 2015 | 2023`).
+Do not switch the edition to make a check pass.
+
+A subsystem is either **declared** or **designed**:
+
+- **Declared** is for certified devices such as a safety relay: `pl_declared`
+  + `reference`, and `pfh_declared` from the data sheet. Without a PFH the
+  band limit is used, which is conservative.
+- **Designed** gives `category` and `channels`, and `components` with
+  `mttfd_years` or `b10d` + `usage`, plus `dc_percent` per component. Add
+  `components_b` only if channel B differs. The fields `dc_avg_percent`,
+  `ccf_measures` (preferred over `ccf_score`), `well_tried` and
+  `test_equipment` complete it. Category 2 also needs `test_rate_ratio` or
+  `test_on_demand`, and `test_channel_mttfd_years`.
+
+The kernel computes PFH and PL like SISTEMA, so never type a computed PFH or
+PL into a designed subsystem. `occurrence_low` (2023 only) lowers PLr by one
+level. It is an engineering judgement for the human, never for the agent.
 
 ## Common diagnostics and the right fix
 

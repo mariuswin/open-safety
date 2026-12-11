@@ -28,7 +28,7 @@ npm dependencies.
 
 ```sh
 nix develop -c npm run demo   # check the bench drill + write its CE dossier draft
-nix develop -c npm run test   # build the Lean kernel (re-checks all proofs) + 30 tests
+nix develop -c npm run test   # tsc, Lean kernel build (re-checks all proofs), 40 tests (~2 min)
 ```
 
 The demo output, shortened:
@@ -38,11 +38,11 @@ open-safety check · Bench drill press BD-350
   model   5 files · 6 hazards · 7 measures · 2 safety functions · 3 evidence · packs: example-drill-pack@0.1.0
   tools   Lean (version 4.35.0, Release) · clingo version 5.8.3 · node v24.22.3
 
-Safety functions — ISO 13849-1 (Lean kernel)
-  SF-01  PLr d (S2 F2 P1)  →  PL achieved e   ✔ proved Machine.sf_1_meets_PLr
-      input  SF01-IN      Cat 3 · MTTFd 100 y (high) · DCavg medium → PL e
-      logic  SF01-LOGIC   declared by supplier → PL e
-      output SF01-OUT     Cat 3 · MTTFd 100 y (high) · DCavg high → PL e
+Safety functions — ISO 13849-1:2023 (Lean kernel)
+  SF-01  PLr d (S2 F2 P1)  →  PFH ≤ 1.50e-7/h  →  PL achieved d   ✔ proved Machine.sf_1_meets_PLr
+      input  SF01-IN      Cat 3 · MTTFd 100.0 y (high) · DCavg 67.4 % (low) · CCF 65 → PFH ≤ 1.03e-7 → PL d
+      logic  SF01-LOGIC   declared by supplier → PFH ≤ 2.31e-9 → PL e
+      output SF01-OUT     Cat 3 · MTTFd 100.0 y (high) · DCavg 99.0 % (high) · CCF 75 → PFH ≤ 4.40e-8 → PL e
   ...
 Risk assessment — ISO 12100 (Clingo)
   H-03  high (6)    → low (3)     Unclamped workpiece caught and rotated by the drill bit
@@ -134,34 +134,52 @@ See [`examples/bench-drill`](examples/bench-drill) for a full model and
 | [`tests/template/example-pack`](tests/template/example-pack) | illustrative sector pack: template and test fixture ([contract](docs/pack-contract.md)) |
 
 It is one monorepo with lockstep versions. TypeScript runs through Node 24's
-built-in type stripping, so there is no build step and no npm dependencies.
+built-in type stripping, so there is no build step. The only runtime
+dependency is `yaml`; `typescript` and `@types/node` are used for type
+checking.
 
 ## What is actually encoded (v0)
 
-**ISO 13849-1 (Lean, `packages/iso13849-lean/OpenSafety`)**, with clause
-references to the 2015 edition:
+**ISO 13849-1 (Lean, `packages/iso13849-lean/OpenSafety`).** The edition,
+2015 or 2023, is selected in `machine.yaml`; clause references and the
+edition-specific rules follow it. The kernel encodes SISTEMA's quantitative
+method, computed with exact rationals:
 
-- PLr from the risk graph (Annex A), encoded as a rule (S counts two steps, F
-  and P one each), with anchor checks and monotonicity proofs over all inputs.
-- B10d → MTTFd (Annex C.4) and channel MTTFd by parts count (Annex D.1). This
-  is integer arithmetic that always rounds conservatively.
-- The MTTFd bands and per-category caps (4.5.2) and the DCavg bands (4.5.3).
-- The simplified procedure, category × DCavg × MTTFd → PL (4.5.4), written as
-  a rule. The proofs show that category 2 never exceeds PL d and that a better
-  MTTFd never lowers the PL.
-- The architectural constraints visible in the model: channels for categories
-  3/4, test equipment for category 2, well-tried components for category 1, and
-  CCF ≥ 65 for categories 2–4 (Annex F).
-- Series combination by PL_low / N_low (6.3), proved never to exceed the
-  weakest subsystem for chains of up to three subsystems.
-- `pass_sound`: a passing verdict implies no findings and PL achieved ≥ PLr.
+- **PLr:** from the risk graph (Annex A). The 2023 edition adds the one-level
+  reduction for a low probability of occurrence (with a justification).
+- **Component and channel data:**
+  - B10d → n_op, MTTFd and T10d (Annex C), with a warning when T10d is shorter
+    than the mission time;
+  - channel MTTFd by parts count (D.1) and symmetrisation of unequal channels (D.2);
+  - MTTFd caps;
+  - DCavg computed from the components (Annex E) or declared;
+  - the CCF score from the Annex F measures.
+- **PFH per subsystem:** from Markov models of the designated architectures.
+  The kernel evaluates guaranteed bounds, and the result is never below
+  Annex K at any of the 208 published points; see
+  [docs/pfh-model.md](docs/pfh-model.md).
+- **Category 2:** the test-rate rules (100×, or 25× with the factor 1.1) and
+  the MTTFd of the test channel.
+- **Category constraints:** the architectural constraints and the maximum PL
+  per category.
+- **Supplier subsystems:** declared PL and PFH; without a PFH, the upper limit
+  of the PL band is used.
+- **Safety function:** the PFH sum, with the PL capped by the weakest
+  subsystem.
+- **Proofs:** risk-graph monotonicity, band data checks, and `pass_sound`.
+  Every verdict is a `decide +kernel` theorem.
 
-**Not encoded yet:** PFH_D and Annex K numerics, MTTFd symmetrisation of
-unequal channels (D.2), DCavg averaging over components (Annex E), T10d,
-systematic failures (Annex G), software (4.6), the CCF checklist itself, the
-ISO 13849-2 validation, and the changes in the 2023 edition (including its
-optional occurrence-probability step in Annex A). DCavg, CCF score and
-supplier-declared PLs are **taken as declared**.
+**Not encoded yet:**
+
+- mission times other than 20 years;
+- the alternative method without MTTFd (2023, 6.1.9);
+- fault exclusions and the PL e limit on them;
+- DC limitation by test rate (2023, Annex E);
+- software (2023, clause 7) and systematic failures;
+- ISO 13849-2 validation.
+
+Category 3 with DC low is up to 29 % conservative until the exact model
+(ISO/TR 13849-3:2026) is available.
 
 **ISO 12100 (Clingo):** risk estimation with an explicit default method (an
 additive index over the 5.5.2 risk elements; ISO 12100 prescribes no scoring),

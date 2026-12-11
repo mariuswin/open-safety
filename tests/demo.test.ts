@@ -15,7 +15,8 @@ test('demo machine passes end to end', () => {
   // Lean: both safety functions evaluated and proved
   const sf1 = r.lean!.results.find((x) => x.id === 'SF-01')!;
   assert.equal(sf1.plr, 'd');
-  assert.equal(sf1.achieved, 'e');
+  assert.equal(sf1.achieved, 'd');
+  assert.equal(sf1.pfh_hi, '1.50e-7');
   assert.equal(sf1.proved, true);
   assert.equal(r.lean!.results.length, 2);
   assert.ok(r.lean!.results.every((x) => x.proved));

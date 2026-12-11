@@ -28,15 +28,16 @@ export function formatReport(r: CheckResult, opts: { verbose?: boolean; cwd?: st
   }
 
   if (r.lean && r.lean.results.length) {
-    out.push('', bold('Safety functions — ISO 13849-1 (Lean kernel)'));
+    out.push('', bold(`Safety functions — ISO 13849-1:${r.model?.machine.editions['iso13849-1']} (Lean kernel)`));
     for (const sf of r.lean.results) {
       const verdict = sf.proved ? green('✔ proved') : red('✘ not proved');
-      out.push(`  ${bold(sf.id)}  PLr ${sf.plr} (${sf.risk})  →  PL achieved ${sf.achieved ?? '—'}   ${verdict} ${dim(sf.theorem)}`);
+      const occ = sf.occurrence_low ? ' −1 (low occurrence)' : '';
+      out.push(`  ${bold(sf.id)}  PLr ${sf.plr} (${sf.risk}${occ})  →  PFH ≤ ${sf.pfh_hi ?? '—'}/h  →  PL achieved ${sf.achieved ?? '—'}   ${verdict} ${dim(sf.theorem)}`);
       for (const ss of sf.subsystems) {
         const detail = ss.category
-          ? `Cat ${ss.category} · MTTFd ${ss.mttfd_years ?? '?'} y (${ss.mttfd_band ?? 'n/a'}) · DCavg ${ss.dc_band}`
+          ? `Cat ${ss.category} · MTTFd ${ss.mttfd_years ?? '?'} y (${ss.mttfd_band ?? 'n/a'}) · DCavg ${ss.dc_percent ?? '?'} % (${ss.dc_band})${ss.ccf !== null ? ` · CCF ${ss.ccf}` : ''}`
           : 'declared by supplier';
-        out.push(dim(`      ${ss.role.padEnd(6)} ${ss.id.padEnd(12)} ${detail} → PL ${ss.pl ?? '—'}`));
+        out.push(dim(`      ${ss.role.padEnd(6)} ${ss.id.padEnd(12)} ${detail} → PFH ≤ ${ss.pfh_hi ?? '—'} → PL ${ss.pl ?? '—'}`));
       }
     }
   }

@@ -49,6 +49,7 @@ export interface MachineFile {
     supply?: string;
     mass_kg?: number;
   };
+  editions: { 'iso13849-1': 2015 | 2023 };
   regulations?: 'eu-2023-1230'[];
   standards?: { ref: string; scope?: string }[];
   packs?: PackRef[];
@@ -104,7 +105,7 @@ export interface Measure {
 
 export interface Usage { days_per_year: number; hours_per_day: number; cycle_seconds: number }
 
-export interface Component { id: string; description?: string; mttfd_years?: number; b10d?: number; source?: string }
+export interface Component { id: string; description?: string; mttfd_years?: number; b10d?: number; dc_percent?: number; source?: string }
 
 export type PLetter = 'a' | 'b' | 'c' | 'd' | 'e';
 
@@ -114,23 +115,29 @@ export interface Subsystem {
   description?: string;
   device?: string;
   pl_declared?: PLetter;
+  pfh_declared?: number;
   reference?: string;
   supplier_doc?: string;
   category?: 'B' | 1 | 2 | 3 | 4;
   channels?: number;
   components?: Component[];
+  components_b?: Component[];
   usage?: Usage;
   dc_avg_percent?: number;
   ccf_score?: number;
+  ccf_measures?: string[];
   well_tried?: boolean;
   test_equipment?: boolean;
+  test_rate_ratio?: number;
+  test_on_demand?: boolean;
+  test_channel_mttfd_years?: number;
 }
 
 export interface SafetyFunction {
   id: string; name: string; kind: string;
   hazards: string[];
   description?: string;
-  plr_inputs: { S: 'S1' | 'S2'; F: 'F1' | 'F2'; P: 'P1' | 'P2'; rationale: string };
+  plr_inputs: { S: 'S1' | 'S2'; F: 'F1' | 'F2'; P: 'P1' | 'P2'; rationale: string; occurrence_low?: string };
   subsystems: Subsystem[];
   source: Source;
 }

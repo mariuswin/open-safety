@@ -45,14 +45,86 @@ test('Lean: category 3 with one channel violates the architecture', () => {
   assert.equal(r.lean!.results.find((x) => x.id === 'SF-01')!.proved, false);
 });
 
-test('Lean: low CCF score for category 3', () => {
+test('Lean: low CCF score for category 3 (declared score)', () => {
   const dir = demoCopy();
   edit(dir, SF, replaceOnce('    ccf_score: 75', '    ccf_score: 50'));
   const r = check(dir);
   const d = r.diagnostics.find((x) => x.code === 'ISO13849-CCF')!;
   assert.ok(d);
+  assert.equal(d.related, 'SF01-OUT');
+  assert.match(d.clause, /ISO 13849-1:2023, Annex F/);
+});
+
+test('Lean: CCF score computed from measures (Annex F points)', () => {
+  const dir = demoCopy();
+  edit(dir, SF, replaceOnce('ccf_measures: [separation, design_protection, well_tried, competence, emc_contamination]', 'ccf_measures: [separation, design_protection, well_tried, competence]'));
+  const r = check(dir);
+  const d = r.diagnostics.find((x) => x.code === 'ISO13849-CCF')!;
   assert.equal(d.related, 'SF01-IN');
-  assert.match(d.clause, /Annex F/);
+  assert.match(d.message, /model has 40/);
+});
+
+test('Lean: DCavg is computed from component DC values (Annex E)', () => {
+  const r = check(demoCopy());
+  const ss = r.lean!.results.find((x) => x.id === 'SF-01')!.subsystems.find((x) => x.id === 'SF01-IN')!;
+  assert.equal(ss.dc_percent, '67.4');
+  assert.equal(ss.dc_band, 'low');
+  assert.equal(ss.pfh_hi, '1.03e-7');
+  assert.equal(ss.pl, 'd');
+});
+
+test('Lean: unequal channels are symmetrised (Annex D)', () => {
+  const dir = demoCopy();
+  edit(dir, SF, replaceOnce('      - id: K1e\n        b10d: 1300000\n', '      - id: K1e\n        b10d: 1300000\n    components_b:\n      - id: K2e\n        mttfd_years: 20\n'));
+  const r = check(dir);
+  const ss = r.lean!.results.find((x) => x.id === 'SF-02')!.subsystems.find((x) => x.id === 'SF02-OUT')!;
+  // channels capped to 100 y and 20 y: 2/3 (100 + 20 - 1/(1/100 + 1/20)) = 68.9 y
+  assert.equal(ss.mttfd_years, '68.8');
+});
+
+test('Lean: T10d shorter than the mission time is a warning', () => {
+  const dir = demoCopy();
+  edit(dir, SF, replaceOnce('        b10d: 2000000', '        b10d: 100000'));
+  const r = check(dir);
+  const d = r.diagnostics.find((x) => x.code === 'ISO13849-T10D')!;
+  assert.equal(d.severity, 'warning');
+  assert.match(d.message, /B1/);
+  assert.match(d.clause, /Annex C/);
+});
+
+test('Lean: category 2 needs test rate and test channel data', () => {
+  const dir = demoCopy();
+  edit(dir, SF, replaceOnce('    supplier_doc: e-stop maker EU DoC 2024-077\n    category: 3\n    channels: 2', '    supplier_doc: e-stop maker EU DoC 2024-077\n    category: 2\n    channels: 1'));
+  const r = check(dir);
+  const c = codes(r);
+  for (const code of ['ISO13849-ARCH-TEST', 'ISO13849-CAT2-TESTRATE', 'ISO13849-CAT2-TE']) assert.ok(c.includes(code), code);
+  assert.match(r.diagnostics.find((x) => x.code === 'ISO13849-ARCH-TEST')!.clause, /2023, 6\.1\.3\.2\.4/);
+});
+
+test('Lean: declared PFH must lie in the declared PL band', () => {
+  const dir = demoCopy();
+  edit(dir, SF, replaceOnce('    pfh_declared: 2.31e-9', '    pfh_declared: 5e-7'));
+  assert.ok(codes(check(dir)).includes('ISO13849-DECLARED-PFH'));
+});
+
+test('editions: occurrence reduction lowers PLr in 2023 only', () => {
+  const dir = demoCopy();
+  edit(dir, SF, replaceOnce('  rationale: serious irreversible injury', '  occurrence_low: guard opened only for bit changes with the motor stopped\n  rationale: serious irreversible injury'));
+  const r23 = check(dir);
+  assert.equal(r23.lean!.results.find((x) => x.id === 'SF-01')!.plr, 'c');
+  edit(dir, 'machine.yaml', replaceOnce('iso13849-1: 2023', 'iso13849-1: 2015'));
+  const r15 = check(dir);
+  const d = r15.diagnostics.find((x) => x.code === 'ISO13849-A-OCCURRENCE')!;
+  assert.equal(d.clause, 'ISO 13849-1:2015, Annex A');
+  assert.equal(r15.lean!.results.find((x) => x.id === 'SF-01')!.plr, 'd');
+});
+
+test('editions: clause numbering follows the selected edition', () => {
+  const dir = demoCopy();
+  edit(dir, SF, replaceOnce('    category: 3\n    channels: 2', '    category: 3\n    channels: 1'));
+  assert.match(check(dir).diagnostics.find((x) => x.code === 'ISO13849-ARCH-CHANNELS')!.clause, /^ISO 13849-1:2023, 6\.1\.3\.2\.5$/);
+  edit(dir, 'machine.yaml', replaceOnce('iso13849-1: 2023', 'iso13849-1: 2015'));
+  assert.match(check(dir).diagnostics.find((x) => x.code === 'ISO13849-ARCH-CHANNELS')!.clause, /^ISO 13849-1:2015, 6\.2\.6$/);
 });
 
 test('Clingo/ISO 12100: risk reduced by information only -> 3-step-method violation', () => {
