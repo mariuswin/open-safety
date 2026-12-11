@@ -1,0 +1,8 @@
+{
+  "name": "@open-safety/cli-reporter",
+  "version": "0.1.0",
+  "description": "open-safety CLI: check (Clingo + Lean), CE dossier draft generator, AI-agent context bridge.",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "open-safety": "./src/cli.ts" }
+}
