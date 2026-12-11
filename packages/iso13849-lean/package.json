@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "description": "ISO 13849-1 PLr / PL-achieved verification kernel in Lean 4, plus the deterministic IR -> Lean compiler.",
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "exports": { ".": "./src/index.ts" }
 }

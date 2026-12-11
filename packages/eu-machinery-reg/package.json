@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "description": "Regulation (EU) 2023/1230 scope, Annex I conformity route and Annex III EHSR applicability rules (Clingo ASP).",
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "exports": { ".": "./src/index.ts" }
 }

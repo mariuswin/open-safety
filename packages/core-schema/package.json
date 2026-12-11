@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "description": "Universal machine / zone / phase / hazard / SRP/CS model: TypeScript types, JSON Schema, strict YAML-in-Markdown loader.",
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "exports": { ".": "./src/index.ts", "./schema.json": "./schema/open-safety.schema.json" }
 }

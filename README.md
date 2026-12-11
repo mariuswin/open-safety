@@ -195,6 +195,6 @@ Lean verdicts, so a failed proof un-addresses 1.2.1, 1.2.4.3 and 1.4.2.2.
 
 ## Licence
 
-[MIT](LICENSE). (Switching to Apache-2.0, for its explicit patent grant, is a
-one-line change to `LICENSE` and the `license` fields; it is the owner's
-decision.)
+[Apache-2.0](LICENSE). Chosen over MIT deliberately: safety tooling lives or dies by corporate adopters
+(OEMs, consultancies, notified-body-adjacent software), and Apache-2.0's explicit patent grant
+with retaliation clause is what their legal departments look for.

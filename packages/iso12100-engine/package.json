@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "description": "ISO 12100 risk assessment & 3-step-method auditor (Clingo ASP) plus the deterministic IR -> ASP facts compiler.",
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "exports": { ".": "./src/index.ts" }
 }
