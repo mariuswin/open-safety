@@ -1,0 +1,8 @@
+{
+  "name": "@open-safety/core-schema",
+  "version": "0.1.0",
+  "description": "Universal machine / zone / phase / hazard / SRP/CS model: TypeScript types, JSON Schema, strict YAML-in-Markdown loader.",
+  "type": "module",
+  "license": "MIT",
+  "exports": { ".": "./src/index.ts", "./schema.json": "./schema/open-safety.schema.json" }
+}

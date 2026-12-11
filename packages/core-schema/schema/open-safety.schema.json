@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-safety.dev/schema/v0/open-safety.schema.json",
+  "title": "open-safety model blocks (schema v0)",
+  "description": "Canonical shape of machine.yaml, the `yaml os:<kind>` blocks in Markdown model files, and pack.yaml manifests. Only the subset of JSON Schema implemented by packages/core-schema/src/validate.ts may be used here (type, enum, const, properties, required, additionalProperties:false, items, minItems, minimum, maximum, pattern, $ref to #/$defs).",
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$" },
+    "slug": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "idList": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+    "text": { "type": "string" },
+
+    "lifecyclePhase": {
+      "description": "Life-cycle phases to consider during hazard identification (ISO 12100:2010, 5.4). Slugs are open-safety vocabulary.",
+      "enum": ["transport", "assembly", "installation", "commissioning", "setting", "teaching_programming", "process_changeover", "operation", "cleaning", "maintenance", "fault_finding", "decommissioning", "dismantling"]
+    },
+
+    "machineFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "machine", "characteristics", "include"],
+      "properties": {
+        "schema": { "const": "open-safety/v0" },
+        "machine": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "name", "type", "manufacturer"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "name": { "$ref": "#/$defs/text" },
+            "type": { "$ref": "#/$defs/slug", "description": "Machine type from the core vocabulary or a declared pack." },
+            "model": { "$ref": "#/$defs/text" },
+            "serial_range": { "$ref": "#/$defs/text" },
+            "manufacturer": { "$ref": "#/$defs/text" },
+            "description": { "$ref": "#/$defs/text" }
+          }
+        },
+        "characteristics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["drive", "has_moving_parts", "has_control_system"],
+          "properties": {
+            "drive": { "enum": ["electric", "pneumatic", "hydraulic", "combustion", "manual"] },
+            "has_moving_parts": { "type": "boolean" },
+            "has_control_system": { "type": "boolean" },
+            "hand_held": { "type": "boolean" },
+            "mobile": { "type": "boolean" },
+            "lifting_function": { "type": "boolean" },
+            "self_evolving_safety_behaviour": { "type": "boolean", "description": "Safety functions realised by ML/self-evolving systems (relevant to EU 2023/1230 Annex I Part A)." },
+            "estop_exemption": { "$ref": "#/$defs/text", "description": "Justification why an emergency stop would not reduce the risk (EU 2023/1230 Annex III 1.2.4.3 exemption). Omit if an e-stop is fitted." },
+            "rated_power_kw": { "type": "number", "minimum": 0 },
+            "supply": { "$ref": "#/$defs/text" },
+            "mass_kg": { "type": "number", "minimum": 0 }
+          }
+        },
+        "regulations": { "type": "array", "items": { "enum": ["eu-2023-1230"] } },
+        "standards": {
+          "type": "array",
+          "description": "Standards the manufacturer claims to apply (presumption of conformity is only as good as this claim).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["ref"],
+            "properties": { "ref": { "$ref": "#/$defs/text" }, "scope": { "$ref": "#/$defs/text" } }
+          }
+        },
+        "packs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "source"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+              "source": { "type": "string", "pattern": "^path:.+$", "description": "Only path: sources in schema v0. git: sources with a lockfile come later." },
+              "version": { "type": "string", "description": "Space-separated comparators, e.g. \">=0.1.0 <0.2.0\"." }
+            }
+          }
+        },
+        "include": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Markdown files or directories (relative to machine.yaml) holding the model blocks.",
+          "items": { "type": "string" }
+        }
+      }
+    },
+
+    "limits": {
+      "type": "object",
+      "description": "Limits of the machinery (ISO 12100:2010, 5.3).",
+      "additionalProperties": false,
+      "required": ["intended_use", "foreseeable_misuse", "users", "phases", "zones"],
+      "properties": {
+        "intended_use": { "$ref": "#/$defs/text" },
+        "foreseeable_misuse": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/text" } },
+        "users": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/text" } },
+        "space": { "$ref": "#/$defs/text" },
+        "time": { "$ref": "#/$defs/text" },
+        "phases": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/lifecyclePhase" } },
+        "zones": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name"],
+            "properties": { "id": { "$ref": "#/$defs/id" }, "name": { "$ref": "#/$defs/text" } }
+          }
+        }
+      }
+    },
+
+    "riskElements": {
+      "type": "object",
+      "description": "Elements of risk (ISO 12100:2010, 5.5.2). Scales are open-safety's default estimation method (see iso12100-engine/asp/method.lp).",
+      "additionalProperties": false,
+      "required": ["severity", "exposure", "occurrence", "avoidance"],
+      "properties": {
+        "severity": { "enum": ["slight", "serious", "fatal"] },
+        "exposure": { "enum": ["rare", "frequent"] },
+        "occurrence": { "enum": ["low", "medium", "high"] },
+        "avoidance": { "enum": ["possible", "impossible"] },
+        "rationale": { "$ref": "#/$defs/text" }
+      }
+    },
+
+    "hazard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "group", "kind", "zones", "phases", "estimation"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/text" },
+        "group": {
+          "description": "Hazard group (ISO 12100:2010, Annex B groups).",
+          "enum": ["mechanical", "electrical", "thermal", "noise", "vibration", "radiation", "material_substance", "ergonomic", "environment", "combination"]
+        },
+        "kind": { "$ref": "#/$defs/slug" },
+        "zones": { "$ref": "#/$defs/idList" },
+        "phases": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/lifecyclePhase" } },
+        "consequence": { "$ref": "#/$defs/text" },
+        "estimation": { "$ref": "#/$defs/riskElements" },
+        "residual": { "$ref": "#/$defs/riskElements" },
+        "residual_accepted": { "$ref": "#/$defs/text", "description": "Justification for accepting a residual risk that is not low." },
+        "steps_1_2_impracticable": { "$ref": "#/$defs/text", "description": "Justification required when only information for use is applied (ISO 12100:2010, 6.1)." }
+      }
+    },
+
+    "measure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "step", "kind", "mitigates"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/text" },
+        "step": {
+          "description": "3-step method (ISO 12100:2010, 6.1): inherent_design = 6.2, safeguarding = 6.3, complementary = 6.3.5, information = 6.4.",
+          "enum": ["inherent_design", "safeguarding", "complementary", "information"]
+        },
+        "kind": {
+          "enum": ["design_change", "reduced_energy", "fixed_guard", "interlocked_movable_guard", "adjustable_guard", "protective_device", "two_hand_control", "emergency_stop", "isolation_energy_dissipation", "warning_sign", "instruction", "training", "ppe_instruction", "other"]
+        },
+        "mitigates": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } },
+        "safety_function": { "$ref": "#/$defs/id" },
+        "ehsr": { "type": "array", "items": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)*$" } },
+        "description": { "$ref": "#/$defs/text" }
+      }
+    },
+
+    "usage": {
+      "type": "object",
+      "description": "Operating profile for B10d -> MTTFd (ISO 13849-1:2015, Annex C.4).",
+      "additionalProperties": false,
+      "required": ["days_per_year", "hours_per_day", "cycle_seconds"],
+      "properties": {
+        "days_per_year": { "type": "integer", "minimum": 1, "maximum": 366 },
+        "hours_per_day": { "type": "integer", "minimum": 1, "maximum": 24 },
+        "cycle_seconds": { "type": "integer", "minimum": 1 }
+      }
+    },
+
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "description": { "$ref": "#/$defs/text" },
+        "mttfd_years": { "type": "integer", "minimum": 0 },
+        "b10d": { "type": "integer", "minimum": 0 },
+        "source": { "$ref": "#/$defs/text", "description": "Where the reliability value comes from (data sheet, ISO 13849-1 Annex C typical value, ...)." }
+      }
+    },
+
+    "subsystem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "role"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "role": { "enum": ["input", "logic", "output"] },
+        "description": { "$ref": "#/$defs/text" },
+        "device": { "enum": ["sensor", "interlock_switch", "estop_device", "safety_logic_unit", "plc", "contactor", "valve", "drive", "other"] },
+        "pl_declared": { "enum": ["a", "b", "c", "d", "e"], "description": "PL stated by the supplier of a certified subsystem; requires `reference`." },
+        "reference": { "$ref": "#/$defs/text" },
+        "supplier_doc": { "$ref": "#/$defs/text", "description": "Supplier EU declaration of conformity reference (required for Annex I / Annex II safety components)." },
+        "category": { "enum": ["B", 1, 2, 3, 4] },
+        "channels": { "type": "integer", "minimum": 1, "maximum": 2 },
+        "components": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/component" }, "description": "Components of ONE channel (channels are assumed identical in schema v0)." },
+        "usage": { "$ref": "#/$defs/usage" },
+        "dc_avg_percent": { "type": "number", "minimum": 0, "maximum": 100 },
+        "ccf_score": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "well_tried": { "type": "boolean" },
+        "test_equipment": { "type": "boolean" }
+      }
+    },
+
+    "safetyFunction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "kind", "hazards", "plr_inputs", "subsystems"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/text" },
+        "kind": { "enum": ["emergency_stop", "guard_interlock", "safe_stop", "prevention_unexpected_startup", "speed_limitation", "protective_device_trip", "other"] },
+        "hazards": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } },
+        "description": { "$ref": "#/$defs/text" },
+        "plr_inputs": {
+          "type": "object",
+          "description": "Risk graph parameters for PLr (ISO 13849-1, Annex A).",
+          "additionalProperties": false,
+          "required": ["S", "F", "P", "rationale"],
+          "properties": {
+            "S": { "enum": ["S1", "S2"] },
+            "F": { "enum": ["F1", "F2"] },
+            "P": { "enum": ["P1", "P2"] },
+            "rationale": { "$ref": "#/$defs/text" }
+          }
+        },
+        "subsystems": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/subsystem" } }
+      }
+    },
+
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "addresses", "ref"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/text" },
+        "kind": { "enum": ["document", "test_report", "calculation", "drawing", "declaration", "other"] },
+        "addresses": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)*$" }, "description": "EU 2023/1230 Annex III section numbers." },
+        "ref": { "$ref": "#/$defs/text" },
+        "status": { "enum": ["draft", "released"] }
+      }
+    },
+
+    "packManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "engine", "description", "rules"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "engine": { "type": "string", "description": "Compatible open-safety engine versions (comparators)." },
+        "description": { "$ref": "#/$defs/text" },
+        "standards": { "type": "array", "items": { "$ref": "#/$defs/text" }, "description": "Standards whose logic the pack encodes (by reference only)." },
+        "machine_types": { "type": "array", "items": { "$ref": "#/$defs/slug" } },
+        "rules": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^rules/[A-Za-z0-9_-]+\\.lp$" } }
+      }
+    }
+  }
+}
