@@ -1,0 +1,13 @@
+# Example sector pack — the template every real pack repo follows.
+# ILLUSTRATIVE ONLY: these rules are not derived from any Type-C standard.
+name: example-drill-pack
+version: 0.1.0
+engine: ">=0.1.0 <0.2.0"
+description: >
+  Tiny illustrative pack for bench drilling machines. Shows how a sector pack
+  adds machine-type vocabulary and Type-C-style rules on top of the core
+  engines without touching them.
+standards: []
+machine_types: [drill_press]
+rules:
+  - rules/drill.lp
