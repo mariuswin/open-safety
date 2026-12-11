@@ -24,13 +24,17 @@
         default = pkgs.mkShell {
           packages = [
             cli
-            pkgs.nodejs_24 # TypeScript runs via Node's built-in type stripping, no npm deps
+            pkgs.nodejs_24 # TypeScript runs via Node's built-in type stripping (no build step)
             pkgs.clingo    # ASP solver for ISO 12100 / EU 2023/1230 rule packs
             pkgs.lean4     # Lean 4 + lake for the ISO 13849-1 kernel
           ];
           shellHook = ''
             if [ -z "''${OPEN_SAFETY_ROOT:-}" ] && [ -f "$PWD/packages/cli-reporter/src/cli.ts" ]; then
               export OPEN_SAFETY_ROOT="$PWD"
+            fi
+            # pinned JS deps (yaml; typescript + @types/node for type checking) from package-lock.json
+            if [ -n "''${OPEN_SAFETY_ROOT:-}" ] && [ ! -d "$OPEN_SAFETY_ROOT/node_modules" ]; then
+              (cd "$OPEN_SAFETY_ROOT" && npm ci --no-audit --no-fund --loglevel=error >&2)
             fi
           '';
         };

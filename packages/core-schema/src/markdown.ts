@@ -10,7 +10,7 @@
 // Everything else in the Markdown file (prose, tables, other code blocks) is
 // human context. It is carried into the dossier but never interpreted.
 
-import { parseYaml, YamlError, type YamlValue } from './yaml.ts';
+import { parseYamlWithLines, YamlError, type YamlValue } from './yaml.ts';
 
 export interface RawBlock {
   kind: string;
@@ -22,6 +22,8 @@ export interface RawBlock {
   /** Markdown prose between that heading and this block (trimmed) */
   prose: string;
   value: YamlValue;
+  /** JSON pointer -> absolute line in the Markdown file */
+  lines: Map<string, number>;
 }
 
 export interface BlockError {
@@ -60,8 +62,8 @@ export function extractBlocks(markdown: string, file: string): { blocks: RawBloc
     }
     if (!open) continue; // some other code block: ignore
     try {
-      const value = parseYaml(body.join('\n'), start + 1);
-      blocks.push({ kind: open[2], file, line: start + 1, heading, prose: prose.join('\n').trim(), value });
+      const { value, lines } = parseYamlWithLines(body.join('\n'), start + 1);
+      blocks.push({ kind: open[2], file, line: start + 1, heading, prose: prose.join('\n').trim(), value, lines });
     } catch (e) {
       const msg = e instanceof YamlError ? e.message.replace(/^line \d+: /, '') : String(e);
       errors.push({ file, line: e instanceof YamlError ? e.line : start + 1, message: `YAML: ${msg}` });

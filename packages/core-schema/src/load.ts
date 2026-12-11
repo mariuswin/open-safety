@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import type { Diagnostic, Evidence, Hazard, Limits, MachineFile, Measure, Model, ResolvedPack, SafetyFunction, Source } from './types.ts';
-import { parseYaml, YamlError } from './yaml.ts';
+import { parseYamlWithLines, lineFor, YamlError } from './yaml.ts';
 import { extractBlocks } from './markdown.ts';
 import { validate, BLOCK_KINDS } from './validate.ts';
 import { loadPack } from './packs.ts';
@@ -32,15 +32,18 @@ export function loadProject(dir: string): LoadResult {
     return { model: null, diagnostics };
   }
   let machine: MachineFile;
+  let machineLines = new Map<string, number>();
   try {
-    machine = parseYaml(readFileSync(machinePath, 'utf8')) as unknown as MachineFile;
+    const parsed = parseYamlWithLines(readFileSync(machinePath, 'utf8'));
+    machine = parsed.value as unknown as MachineFile;
+    machineLines = parsed.lines;
   } catch (e) {
     const line = e instanceof YamlError ? e.line : 1;
     err('MODEL-YAML', String(e instanceof Error ? e.message : e), { file: 'machine.yaml', line });
     return { model: null, diagnostics };
   }
   for (const e of validate(machine, 'machineFile')) {
-    err('MODEL-SCHEMA', `machine.yaml ${e.path || '/'}: ${e.message}`, { file: 'machine.yaml', line: 1 });
+    err('MODEL-SCHEMA', `machine.yaml ${e.path || '/'}: ${e.message}`, { file: 'machine.yaml', line: lineFor(machineLines, e.path) ?? 1 });
   }
   if (diagnostics.length) return { model: null, diagnostics };
 
@@ -82,7 +85,9 @@ export function loadProject(dir: string): LoadResult {
       if (!def) { err('MODEL-BLOCK-KIND', `unknown block kind "os:${b.kind}" (known: ${Object.keys(BLOCK_KINDS).map((k) => 'os:' + k).join(', ')})`, source); continue; }
       const schemaErrors = validate(b.value, def);
       const id = (b.value as any)?.id;
-      for (const e of schemaErrors) err('MODEL-SCHEMA', `os:${b.kind}${id ? ' ' + id : ''} ${e.path || '/'}: ${e.message}`, source, id);
+      for (const e of schemaErrors) {
+        err('MODEL-SCHEMA', `os:${b.kind}${id ? ' ' + id : ''} ${e.path || '/'}: ${e.message}`, { ...source, line: lineFor(b.lines, e.path) ?? b.line }, id);
+      }
       if (schemaErrors.length) continue;
       const item = { ...(b.value as object), source } as any;
       switch (b.kind) {

@@ -68,7 +68,7 @@ function check(value: unknown, schemaIn: Schema, path: string, errors: SchemaErr
   }
   if (Array.isArray(value)) {
     if (schema.minItems !== undefined && value.length < schema.minItems) errors.push({ path, message: `must have at least ${schema.minItems} item(s)` });
-    if (schema.items) value.forEach((item, i) => check(item, schema.items, `${path}[${i}]`, errors));
+    if (schema.items) value.forEach((item, i) => check(item, schema.items, `${path}/${i}`, errors));
   }
   if (typeOf(value) === 'object') {
     const obj = value as Record<string, unknown>;

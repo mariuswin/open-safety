@@ -138,6 +138,8 @@ test('loader: YAML and schema errors point at file:line', () => {
   const schema = r.diagnostics.find((x) => x.code === 'MODEL-SCHEMA')!;
   assert.match(schema.message, /H-03 \/estimation\/severity: must be one of/);
   assert.equal(schema.source?.file, HZ);
+  // the diagnostic points at the offending field, not just the block
+  assert.equal(schema.source?.line, readFileSync(join(dir, HZ), 'utf8').split('\n').indexOf('  severity: catastrophic') + 1);
   const yaml = r.diagnostics.find((x) => x.code === 'MODEL-YAML')!;
   assert.equal(yaml.source?.file, MS);
   assert.equal(yaml.source?.line, readFileSync(join(dir, MS), 'utf8').split('\n').indexOf('  oops: 1') + 1);
