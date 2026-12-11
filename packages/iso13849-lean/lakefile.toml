@@ -1,0 +1,6 @@
+name = "open-safety-iso13849"
+version = "0.1.0"
+defaultTargets = ["OpenSafety"]
+
+[[lean_lib]]
+name = "OpenSafety"

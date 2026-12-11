@@ -1,0 +1,8 @@
+{
+  "name": "@open-safety/iso13849-lean",
+  "version": "0.1.0",
+  "description": "ISO 13849-1 PLr / PL-achieved verification kernel in Lean 4, plus the deterministic IR -> Lean compiler.",
+  "type": "module",
+  "license": "MIT",
+  "exports": { ".": "./src/index.ts" }
+}
