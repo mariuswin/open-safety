@@ -1,0 +1,94 @@
+---
+name: open-safety-modeling
+description: Model a machine's safety case (limits, life-cycle phases, hazards, protective measures, ISO 13849-1 safety functions, evidence) as Markdown+YAML for the open-safety engine, run `open-safety check`, and fix clause-referenced diagnostics. Use when editing machine.yaml or `yaml os:<kind>` blocks, when asked for a risk assessment, PLr/PL verification, EU 2023/1230 applicability, or a CE dossier draft.
+---
+
+# Modelling a machine safely with open-safety
+
+open-safety turns a machine model written in Markdown with small YAML blocks
+into Clingo facts and Lean inputs, then lets **Clingo** judge normative
+applicability (ISO 12100, Regulation (EU) 2023/1230, sector packs) and the
+**Lean 4 kernel** prove each ISO 13849-1 safety function. You, the agent, only
+edit the model. The verification code is fixed and deterministic.
+
+## Hard rules
+
+1. **Edit only** `machine.yaml` and the ```` ```yaml os:<kind> ```` blocks (plus
+   surrounding prose) in the Markdown files listed under `include:`.
+2. **Never edit generated artifacts**: anything under `.open-safety/`
+   (`facts.lp`, `lean/Machine.lean`, `model.json`, `results.json`, `dossier/`).
+   They are overwritten on every run. There is no two-way sync.
+3. **Never write Clingo or Lean code for a machine.** If a rule seems wrong or
+   missing, report it to the human; do not work around it in the model.
+4. **Never weaken an estimate to make a check pass** (severity, exposure,
+   S/F/P, DC, MTTFd, CCF). Fix the design, or ask the human. If you change any
+   risk-relevant value, say so explicitly in your summary.
+5. Reliability numbers (B10d, MTTFd, DC, CCF, declared PL) must come from a
+   source the human gave you (data sheet, certificate, standard typical value).
+   Put the source in the `source:`/`reference:` field. If you do not have one,
+   leave the value out and tell the human; do not invent data.
+6. Engineering judgements that need a human decision: S/F/P choice,
+   accepting a residual risk (`residual_accepted`), declaring steps 1–2
+   impracticable (`steps_1_2_impracticable`), e-stop exemption.
+   Draft them, mark them clearly, and ask.
+7. open-safety is an assistant tool, not a notified body. Never claim a
+   machine "is compliant" or "certified"; say "passes the encoded checks".
+
+## Workflow
+
+```sh
+nix develop -c open-safety context <machine-dir>   # briefing: files, block locations, open diagnostics
+# edit Markdown/YAML blocks
+nix develop -c open-safety check <machine-dir>     # exit 0 = no errors; --json for machine-readable output
+nix develop -c open-safety dossier <machine-dir>   # CE dossier draft (Markdown)
+```
+
+Inside the open-safety repo use `node packages/cli-reporter/src/cli.ts` instead
+of `open-safety`.
+
+Every diagnostic has the form
+`severity[CODE] file:line SUBJECT (related): message ↳ clause`. Go to
+`file:line`, change the block, re-run.
+
+## Block kinds
+
+| Block                  | One per | Purpose (normative anchor) |
+|------------------------|---------|----------------------------|
+| `machine.yaml`         | project | identity, characteristics for applicability, regulations, standards, packs, include |
+| `os:limits`            | project | limits of the machine, phases, zones (ISO 12100 5.3) |
+| `os:hazard`            | hazard  | group/kind, zones, phases, `estimation` and `residual` risk elements (ISO 12100 5.4–5.6) |
+| `os:measure`           | measure | 3-step method `step`, `kind`, `mitigates`, `safety_function`, cited `ehsr` (ISO 12100 6) |
+| `os:safety-function`   | SF      | `plr_inputs` S/F/P + rationale, subsystems input/logic/output (ISO 13849-1) |
+| `os:evidence`          | document| documents addressing Annex III sections (`addresses: ["1.7.4"]`) |
+
+The full schema is `packages/core-schema/schema/open-safety.schema.json`;
+`examples/bench-drill/` is a complete, passing example. Quote EHSR numbers
+(`"1.5.1"`) and use only the YAML subset (no anchors, no `{a: 1}` flow maps,
+no tabs; `yes`/`no` are strings, not booleans).
+
+A subsystem is either **declared** (`pl_declared` + `reference`, for certified
+devices such as a safety relay) or **designed** (`category`, `channels`,
+`components` of one channel with `mttfd_years` or `b10d` + `usage`,
+`dc_avg_percent`, `ccf_score`, `well_tried`, `test_equipment`).
+
+## Common diagnostics and the right fix
+
+| Code | Usual correct fix |
+|------|-------------------|
+| `ISO12100-6.1-NOMEASURE` | add a protective measure for the hazard |
+| `ISO12100-6.1-ORDER` | add a design (6.2) or safeguarding (6.3) measure before relying on instructions; only a human may justify `steps_1_2_impracticable` |
+| `ISO12100-6.3.5-COMPLEMENTARY` | an e-stop is not a safeguard; add a guard / protective device |
+| `ISO12100-5.6-RESIDUAL-*` | reduce risk further; acceptance is a human decision |
+| `ISO12100-6.2.11-SRPCS` | link the measure to an `os:safety-function` |
+| `ISO13849-A-PARAM` | S/F/P are milder than the hazard estimate: correct S/F/P (never lower the hazard estimate to match) |
+| `ISO13849-PL-BELOW-PLR` | improve the weakest subsystem (category, DC, MTTFd) — a design change for the human |
+| `ISO13849-ARCH-*`, `ISO13849-CCF` | model the real architecture; if the design lacks it, report it |
+| `EU2023/1230-EHSR` | add the measure or evidence that addresses the section, or report that it is missing |
+| `EU2023/1230-ANNEXI-COMPONENT` | record the supplier EU DoC in `supplier_doc` |
+| `MODEL-*` | schema/reference errors: fix the block shape or the id |
+
+## Packs
+
+Sector rules come from packs declared in `machine.yaml` (`packs:`). If the
+machine type is unknown, a pack is missing — ask which pack to add; do not
+switch the type to `generic` to silence the error. See `docs/pack-contract.md`.
