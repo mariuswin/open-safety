@@ -16,6 +16,7 @@ Usage:
   open-safety context [dir]                        Markdown briefing for AI coding agents
 
 dir defaults to the current directory and must contain machine.yaml.
+Experimental pre-release: under active development; cross-check results before relying on them.
 Assistant tool, not a notified body: results verify what is encoded, they do not certify.`;
 
 function main(argv: string[]): number {

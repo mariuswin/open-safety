@@ -1,5 +1,15 @@
 # open-safety
 
+> [!WARNING]
+> **Experimental: under active development.**
+> open-safety is at an early stage. The rule sets, the Lean kernel and the
+> model schema (`open-safety/v0`) are being built out and validated, and they
+> will change without notice. Until a stable release, do not rely on results
+> from this tool as the sole basis for a risk assessment, a PL verification or
+> a declaration of conformity. Cross-check them with your established tools
+> (e.g. SISTEMA) and qualified review. We are working towards a version that
+> is ready for production use, so follow the repository for progress.
+
 **An open, Git-native Safety-as-Code engine.** Instead of clicking through
 Safexpert and SISTEMA, you model a machine's limits, life-cycle phases,
 hazards and protective measures as readable files in Git. **Clingo** checks
@@ -7,8 +17,8 @@ normative applicability (ISO 12100, EU Machinery Regulation 2023/1230, Type-C
 rules from sector packs), the **Lean 4** kernel verifies the ISO 13849-1
 safety functions, and the CLI writes the CE dossier draft.
 
-> Status: round 1 — the rails plus one working vertical slice (a bench drill
-> press). Schema `open-safety/v0`; expect breaking changes.
+Current scope: the full pipeline working end to end on a demo machine (a
+bench drill press), with SISTEMA-equivalent ISO 13849-1 calculation.
 
 ## Why agents may write the model
 
