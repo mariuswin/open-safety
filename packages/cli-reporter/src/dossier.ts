@@ -173,8 +173,26 @@ export function renderDossier(r: CheckResult): string {
 
   // 8
   L.push('## 8. Evidence and supporting documents', '');
-  L.push(table(['Id', 'Document', 'Kind', 'Reference', 'Status', 'Addresses'],
-    m.evidence.map((e) => [e.id, e.title, e.kind ?? '—', e.ref, e.status ?? '—', e.addresses.join(', ')])), '');
+  L.push(`Evidence is pinned by SHA-256 and evaluated as of **${r.asOf}**: a file that is missing, changed or past its validity date does not count.`, '');
+  const state = (id: string) => {
+    if (asp?.evidenceUsable.includes(id)) return 'usable';
+    const e = m.evidence.find((x) => x.id === id)!;
+    if (asp?.evidenceValid.includes(id)) return e.status === 'draft' ? 'valid (draft)' : 'valid';
+    if (!e.integrity.exists) return '**file missing**';
+    if (e.integrity.sha256 !== e.sha256) return '**checksum mismatch**';
+    return '**expired**';
+  };
+  L.push(table(['Id', 'Document', 'Kind', 'Issuer', 'File (SHA-256)', 'Valid until', 'State', 'Addresses / supports'],
+    m.evidence.map((e) => [e.id, e.title, e.kind, e.issuer, `${e.ref} (${e.sha256.slice(0, 12)}…)`, e.valid_until, state(e.id),
+      [...(e.addresses ?? []), ...(e.supports ?? [])].join(', ') || '—'])), '');
+  if (asp?.evidenceRequired.length) {
+    L.push('**Evidence requirements:**', '');
+    L.push(table(['Subject', 'Required evidence', 'Required by', 'Satisfied by'], asp.evidenceRequired.map((q) => {
+      const gaps = asp.evidenceGaps.filter((g) => g.subject === q.subject && g.kind === q.kind && g.clause === q.clause);
+      const by = m.evidence.filter((e) => e.kind === q.kind && (e.supports ?? []).includes(q.subject) && asp.evidenceUsable.includes(e.id)).map((e) => e.id);
+      return [q.subject, q.kind, `${q.clause} (${q.origin})`, gaps.length ? `**NOT SATISFIED** (${gaps.map((g) => g.reason === 'missing' ? 'none' : `${g.evidence}: ${g.reason}`).join('; ')})` : by.join(', ')];
+    })), '');
+  }
   if (asp?.packChecks.length) {
     L.push('**Sector pack checks:**', '');
     for (const c of asp.packChecks) L.push(`- ${c.status === 'pass' ? '✔' : '✘'} \`${c.id}\` ${c.text} — _${c.clause}_`);
@@ -185,7 +203,7 @@ export function renderDossier(r: CheckResult): string {
   L.push('## 9. Verification log', '');
   L.push(table(['Item', 'Value'], [
     ['open-safety engine', r.versions.engine], ['Lean', r.versions.lean], ['Clingo', r.versions.clingo],
-    ['Git commit', gitCommit(r.root)], ['Result', r.ok ? 'PASS' : 'FAIL'],
+    ['Git commit', gitCommit(r.root)], ['Evidence evaluated as of', r.asOf], ['Result', r.ok ? 'PASS' : 'FAIL'],
   ]), '');
   L.push('**Input hashes (SHA-256):**', '');
   for (const f of ['machine.yaml', ...m.files]) {
@@ -199,7 +217,7 @@ export function renderDossier(r: CheckResult): string {
   // 10
   L.push('## 10. Open items for the manufacturer', '');
   L.push('- [ ] Review the full Annex III, not only the sections encoded by open-safety v0.',
-    '- [ ] Validate safety functions (ISO 13849-2) and record the validation report.',
+    '- [ ] Check that the validation report (ISO 13849-2) covers the final design; re-validate and re-pin the evidence after any modification.',
     '- [ ] Complete instructions (Annex III 1.7.4) and the EU declaration of conformity (Annex V).',
     '- [ ] Affix CE marking after the conformity assessment procedure is complete.', '');
   return L.join('\n');

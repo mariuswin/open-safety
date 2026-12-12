@@ -13,7 +13,7 @@ export const ENGINE_VERSION = '0.1.0';
 /** Directives a pack's rule files must not contain: no code execution, no reaching outside the pack. */
 const FORBIDDEN_DIRECTIVES = ['#script', '#include', '#external', '#theory', '#const', '#show'];
 /** Packs report through pack_diag/7 and pack_check/5 only; they must not derive core output predicates. */
-const FORBIDDEN_HEADS = /^\s*(diag|iso_diag|eu_diag|ehsr_addressed|ehsr_applies|route|annex_i|in_scope|risk|needs_reduction|sf_verified|sf_failed)\s*\(/;
+const FORBIDDEN_HEADS = /^\s*(diag|iso_diag|eu_diag|ehsr_addressed|ehsr_applies|route|annex_i|in_scope|risk|needs_reduction|sf_verified|sf_failed|sf_plr|sf_pl|hazard_plr|evidence_valid|evidence_usable|evidence_intact|evidence_expired|evidence_required|evidence_candidate|evidence_satisfied|evidence_gap|unusable_reason)\s*\(/;
 
 type Ver = [number, number, number];
 

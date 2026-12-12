@@ -38,15 +38,18 @@ npm dependencies.
 
 ```sh
 nix develop -c npm run demo   # check the bench drill + write its CE dossier draft
-nix develop -c npm run test   # tsc, Lean kernel build (re-checks all proofs), 40 tests (~2 min)
+nix develop -c npm run test   # tsc, Lean kernel + validation build (re-checks all proofs), full suite (~3 min)
 ```
 
 The demo output, shortened:
 
 ```
 open-safety check · Bench drill press BD-350
-  model   5 files · 6 hazards · 7 measures · 2 safety functions · 3 evidence · packs: example-drill-pack@0.1.0
+  model   5 files · 6 hazards · 7 measures · 2 safety functions · 5 evidence · packs: example-drill-pack@0.1.0
   tools   Lean (version 4.35.0, Release) · clingo version 5.8.3 · node v24.22.3
+
+Hazard → PLr (Lean kernel)  12/12 theorems proved
+  H-01 S2 F2 P1 → d · H-02 S2 F2 P1 → d · H-03 S2 F2 P2 → e · H-04 S2 F1 P2 → d · ...
 
 Safety functions — ISO 13849-1:2023 (Lean kernel)
   SF-01  PLr d (S2 F2 P1)  →  PFH ≤ 1.50e-7/h  →  PL achieved d   ✔ proved Machine.sf_1_meets_PLr
@@ -61,6 +64,8 @@ Regulation (EU) 2023/1230 (Clingo)
   route   internal production control (module A) by the manufacturer; no notified body
   Annex III: 12/12 applicable EHSR addressed
 
+Evidence (as of 2026-12-12)  4/5 usable · requirements 4/4 satisfied
+
 PASS — 0 errors, 1 warnings
 CE dossier draft → examples/bench-drill/.open-safety/dossier/bd-350-ce-dossier-draft.md
 ```
@@ -69,8 +74,8 @@ If you break the model, for example by giving the guard interlock's output a
 single contactor:
 
 ```
-error[ISO13849-PL-BELOW-PLR] safety/04-safety-functions.md:12 SF-01: PL achieved c is below PLr d (risk graph S2 F2 P1) [lean]
-    ↳ ISO 13849-1:2015, 4.5.1 / 4.7
+error[ISO13849-PL-BELOW-PLR] safety/04-safety-functions.md:16 SF-01: PL achieved c is below PLr d (risk graph S2 F2 P1) [lean]
+    ↳ ISO 13849-1:2023, 6.1.1 / 10
 error[EU2023/1230-EHSR] 1.2.1: applicable essential health and safety requirement is not addressed ... [clingo]
     ↳ Regulation (EU) 2023/1230, Annex III
 error[EU2023/1230-EHSR] 1.4.2.2: applicable essential health and safety requirement is not addressed ... [clingo]
@@ -202,6 +207,18 @@ coverage of life-cycle phases (5.4), the need for and order of the 3-step
 method (6.1), e-stop not being a substitute for safeguarding (6.3.5), residual
 risk evaluation and justification (5.6), control-dependent measures requiring
 an SRP/CS (6.2.11). The hazard → S/F/P → PLr step moved to the Lean kernel.
+
+**Evidence as code (Clingo, `asp/evidence.lp`):** every `os:evidence` block
+points at a file in the project, pinned by its SHA-256, with its issuer, a
+validity date and a status. `open-safety check` recomputes the checksum and
+evaluates validity as of today (or `--as-of YYYY-MM-DD`). A missing, changed
+or expired file is an error, and evidence counts towards a requirement or an
+Annex III section only while it is intact and unexpired. Evidence
+requirements come from three places:
+
+- the core: every safety function needs a `validation_report` (ISO 13849-2);
+- the model: `requires_evidence: [test_report]` on a measure;
+- sector packs: `pack_requires_evidence/4`, e.g. a Type-C rule.
 
 **EU 2023/1230 (Clingo):** scope as machinery, a subset of Annex I (Part A
 items on AI and self-evolving safety, a few Part B items), the Art. 25

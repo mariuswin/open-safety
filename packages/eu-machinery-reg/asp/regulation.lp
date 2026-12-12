@@ -70,7 +70,8 @@ eu_diag(info,"EU2023/1230-1.2.4.3-EXEMPT","Regulation (EU) 2023/1230, Annex III 
 % ---------------------------------------------------------------- Annex III: how a requirement is addressed
 % explicit citations
 ehsr_addressed(E,M) :- measure_ehsr(M,E).
-ehsr_addressed(E,Ev) :- evidence_addresses(Ev,E).
+% evidence counts only while it is intact and not expired (packages/iso12100-engine/asp/evidence.lp)
+ehsr_addressed(E,Ev) :- evidence_addresses(Ev,E), evidence_valid(Ev).
 
 % derived from the verified model
 ehsr_addressed("1.1.2","risk assessment ISO 12100 (open-safety engine, no errors)") :- hazard(_), not engine_error(iso12100).

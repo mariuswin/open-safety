@@ -15,7 +15,8 @@ export function renderContext(r: CheckResult): string {
     '- Edit ONLY machine.yaml and the `yaml os:<kind>` blocks in the Markdown model files.',
     `- NEVER edit generated artifacts (${ARTIFACT_DIR}/: facts.lp, lean/Machine.lean, model.json, results.json, dossier/).`,
     '- NEVER write Clingo or Lean code for a machine; fix the model and re-run `open-safety check`.',
-    '- Do not weaken risk estimates or risk-graph parameters to make a check pass; change the design instead and say so.', '');
+    '- Do not weaken risk estimates or risk-graph parameters to make a check pass; change the design instead and say so.',
+    '- Never update an evidence sha256, valid_until or status to silence EVIDENCE-* errors: a changed or expired document needs human review first.', '');
   L.push(`Status: ${r.ok ? 'PASS' : 'FAIL'} (${r.diagnostics.filter((d) => d.severity === 'error').length} errors, ${r.diagnostics.filter((d) => d.severity === 'warning').length} warnings)`, '');
   if (m) {
     L.push('## Editable files', '', `- machine.yaml — identity, characteristics, regulations, standards, packs, include`);

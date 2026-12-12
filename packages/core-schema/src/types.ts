@@ -99,6 +99,7 @@ export interface Measure {
   mitigates: string[];
   safety_function?: string;
   ehsr?: string[];
+  requires_evidence?: EvidenceKind[];
   description?: string;
   source: Source;
 }
@@ -143,9 +144,25 @@ export interface SafetyFunction {
   source: Source;
 }
 
+export type EvidenceKind = 'document' | 'manual' | 'drawing' | 'declaration' | 'certificate' | 'calculation'
+  | 'test_report' | 'measurement' | 'validation_report' | 'other';
+
 export interface Evidence {
-  id: string; title: string; kind?: string;
-  addresses: string[]; ref: string; status?: 'draft' | 'released';
+  id: string; title: string; kind: EvidenceKind;
+  addresses?: string[];
+  /** model ids this evidence supports (measures, safety functions, ...) */
+  supports?: string[];
+  /** path relative to the machine project */
+  ref: string;
+  sha256: string;
+  /** issuer of the evidence (YAML key `source`) */
+  issuer: string;
+  issued?: string;
+  /** YYYY-MM-DD or 'indefinite' */
+  valid_until: string;
+  status: 'draft' | 'released';
+  /** computed by the loader: does the file exist, and its actual SHA-256 */
+  integrity: { exists: boolean; sha256: string | null };
   source: Source;
 }
 

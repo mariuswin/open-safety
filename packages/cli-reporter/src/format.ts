@@ -49,6 +49,12 @@ export function formatReport(r: CheckResult, opts: { verbose?: boolean; cwd?: st
     }
   }
 
+  if (r.asp && m && m.evidence.length) {
+    const req = r.asp.evidenceRequired.length;
+    const open = new Set(r.asp.evidenceGaps.map((g) => `${g.subject}|${g.kind}|${g.clause}`)).size;
+    out.push('', bold(`Evidence (as of ${r.asOf})`) + `  ${r.asp.evidenceUsable.length}/${m.evidence.length} usable · requirements ${req - open}/${req} satisfied`);
+  }
+
   if (r.asp && m) {
     out.push('', bold('Risk assessment — ISO 12100 (Clingo)'));
     for (const h of m.hazards) {

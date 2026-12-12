@@ -1,0 +1,2 @@
+# Evidence files are pinned by SHA-256 in the model: never convert line endings.
+**/evidence/** -text

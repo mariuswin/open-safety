@@ -28,7 +28,23 @@ export interface LeanFacts {
   hazards: { id: string; plr: string; proved: boolean }[];
 }
 
-export function compileFacts(model: Model, lean: LeanFacts = { safetyFunctions: [], hazards: [] }): string {
+/** YYYY-MM-DD -> YYYYMMDD integer (ASP compares integers). */
+export function dateInt(d: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error(`not a date: ${d}`);
+  return Number(d.replaceAll('-', ''));
+}
+
+/** Whole days from `from` to `to` (both YYYY-MM-DD, UTC). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000);
+}
+
+export interface FactOptions {
+  /** evaluation date of time-dependent facts (evidence validity), YYYY-MM-DD */
+  asOf: string;
+}
+
+export function compileFacts(model: Model, lean: LeanFacts = { safetyFunctions: [], hazards: [] }, opts: FactOptions = { asOf: new Date().toISOString().slice(0, 10) }): string {
   const out: string[] = [];
   const f = (s: string) => out.push(s + '.');
   const m = model.machine;
@@ -45,6 +61,8 @@ export function compileFacts(model: Model, lean: LeanFacts = { safetyFunctions: 
   for (const r of m.regulations ?? []) f(`regulation(${q(r)})`);
   for (const s of m.standards ?? []) f(`standard(${q(s.ref)})`);
   for (const p of model.packs) f(`pack(${q(p.manifest.name)})`);
+  f(`edition(iso13849_1,${m.editions['iso13849-1']})`);
+  f(`as_of(${dateInt(opts.asOf)})`);
 
   out.push('', '% --- limits (ISO 12100 5.3)');
   for (const p of model.limits?.phases ?? []) f(`phase_considered(${c(p)})`);
@@ -77,6 +95,7 @@ export function compileFacts(model: Model, lean: LeanFacts = { safetyFunctions: 
     for (const h of ms.mitigates) f(`mitigates(${M},${q(h)})`);
     if (ms.safety_function) f(`measure_sf(${M},${q(ms.safety_function)})`);
     for (const e of ms.ehsr ?? []) f(`measure_ehsr(${M},${q(e)})`);
+    for (const k of ms.requires_evidence ?? []) f(`measure_requires_evidence(${M},${c(k)})`);
   }
 
   out.push('', '% --- safety functions (SRP/CS)');
@@ -104,8 +123,16 @@ export function compileFacts(model: Model, lean: LeanFacts = { safetyFunctions: 
   for (const e of model.evidence) {
     const E = q(e.id);
     f(`evidence(${E})`);
-    for (const a of e.addresses) f(`evidence_addresses(${E},${q(a)})`);
-    if (e.status) f(`evidence_status(${E},${c(e.status)})`);
+    f(`evidence_kind(${E},${c(e.kind)})`);
+    for (const a of e.addresses ?? []) f(`evidence_addresses(${E},${q(a)})`);
+    for (const x of e.supports ?? []) f(`evidence_supports(${E},${q(x)})`);
+    f(`evidence_status(${E},${c(e.status)})`);
+    if (e.valid_until !== 'indefinite') {
+      f(`evidence_valid_until(${E},${dateInt(e.valid_until)})`);
+      f(`evidence_days_left(${E},${daysBetween(opts.asOf, e.valid_until)})`);
+    }
+    if (!e.integrity.exists) f(`evidence_file_missing(${E})`);
+    else if (e.integrity.sha256 !== e.sha256) f(`evidence_checksum_mismatch(${E})`);
   }
 
   if (lean.safetyFunctions.length || lean.hazards.length) {

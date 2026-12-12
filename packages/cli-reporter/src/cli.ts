@@ -15,6 +15,9 @@ Usage:
   open-safety dossier [dir] [--out file.md]        check, then write the CE dossier draft (Markdown)
   open-safety context [dir]                        Markdown briefing for AI coding agents
 
+Options:
+  --as-of YYYY-MM-DD   evaluate evidence validity at this date (default: today)
+
 dir defaults to the current directory and must contain machine.yaml.
 Experimental pre-release: under active development; cross-check results before relying on them.
 Assistant tool, not a notified body: results verify what is encoded, they do not certify.`;
@@ -22,21 +25,28 @@ Assistant tool, not a notified body: results verify what is encoded, they do not
 function main(argv: string[]): number {
   const [cmd, ...rest] = argv;
   const flags = new Set(rest.filter((a) => a.startsWith('--')));
-  const outIdx = rest.indexOf('--out');
-  const outFile = outIdx >= 0 ? rest[outIdx + 1] : undefined;
-  const positional = rest.filter((a, i) => !a.startsWith('--') && !(outIdx >= 0 && i === outIdx + 1));
+  const valueOf = (flag: string) => { const i = rest.indexOf(flag); return i >= 0 ? rest[i + 1] : undefined; };
+  const valueIdx = new Set(['--out', '--as-of'].map((f) => rest.indexOf(f)).filter((i) => i >= 0).map((i) => i + 1));
+  const outFile = valueOf('--out');
+  const asOf = valueOf('--as-of');
+  const positional = rest.filter((a, i) => !a.startsWith('--') && !valueIdx.has(i));
   const dir = resolve(positional[0] ?? '.');
+  const run = () => check(dir, { asOf });
 
+  if (asOf !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(asOf)) {
+    console.error(`--as-of expects a date YYYY-MM-DD (got ${asOf ?? 'nothing'})`);
+    return 2;
+  }
   switch (cmd) {
     case 'check': {
-      const r = check(dir);
+      const r = run();
       if (flags.has('--json')) {
         process.stdout.write(JSON.stringify({ ok: r.ok, versions: r.versions, diagnostics: r.diagnostics, safetyFunctions: r.lean?.results ?? [], asp: r.asp }, null, 2) + '\n');
       } else console.log(formatReport(r, { verbose: flags.has('--verbose') }));
       return r.ok ? 0 : 1;
     }
     case 'dossier': {
-      const r = check(dir);
+      const r = run();
       console.log(formatReport(r, { verbose: flags.has('--verbose') }));
       if (!r.model) return 1;
       const file = outFile ? resolve(outFile) : join(r.outDir, 'dossier', `${r.model.machine.machine.id}-ce-dossier-draft.md`);
@@ -46,7 +56,7 @@ function main(argv: string[]): number {
       return r.ok ? 0 : 1;
     }
     case 'context': {
-      const r = check(dir);
+      const r = run();
       process.stdout.write(renderContext(r));
       return 0;
     }

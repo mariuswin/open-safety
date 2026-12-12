@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 // Load a machine project (machine.yaml + Markdown model files) into the IR.
 // The loader checks shape (JSON Schema) and referential integrity only.
 // It makes NO normative judgement: that is the job of Clingo and Lean.
@@ -18,6 +19,13 @@ const MODEL_CLAUSE = 'open-safety model schema v0';
 export interface LoadResult {
   model: Model | null;
   diagnostics: Diagnostic[];
+}
+
+/** Existence and SHA-256 of an evidence file (path relative to the project root). */
+export function fileIntegrity(root: string, ref: string): { exists: boolean; sha256: string | null } {
+  const p = resolve(root, ref);
+  if (!(p === root || p.startsWith(root + '/')) || !existsSync(p) || !statSync(p).isFile()) return { exists: false, sha256: null };
+  return { exists: true, sha256: createHash('sha256').update(readFileSync(p)).digest('hex') };
 }
 
 export function loadProject(dir: string): LoadResult {
@@ -98,7 +106,12 @@ export function loadProject(dir: string): LoadResult {
         case 'hazard': hazards.push(item); break;
         case 'measure': measures.push(item); break;
         case 'safety-function': safetyFunctions.push(item); break;
-        case 'evidence': evidence.push(item); break;
+        case 'evidence': {
+          // YAML `source` is the issuer; `source` in the IR is the file:line location
+          const { source: issuer, ...rest } = b.value as any;
+          evidence.push({ ...rest, issuer, integrity: fileIntegrity(root, rest.ref), source });
+          break;
+        }
       }
     }
   }
@@ -155,6 +168,13 @@ export function loadProject(dir: string): LoadResult {
         if (c.b10d !== undefined && !ss.usage) err('MODEL-SUBSYSTEM', `${where} component ${c.id}: b10d requires the subsystem "usage" profile`, s.source, s.id);
       }
     }
+  }
+
+  const allIds = new Set(ids.keys());
+  for (const e of evidence) {
+    for (const x of e.supports ?? []) if (!allIds.has(x)) err('MODEL-REF', `evidence ${e.id}: supports unknown id "${x}"`, e.source, e.id);
+    const p = resolve(root, e.ref);
+    if (!(p === root || p.startsWith(root + '/'))) err('MODEL-REF', `evidence ${e.id}: ref "${e.ref}" points outside the machine project`, e.source, e.id);
   }
 
   const model: Model = { root, machine, limits: lim, hazards, measures, safetyFunctions, evidence, packs, files };

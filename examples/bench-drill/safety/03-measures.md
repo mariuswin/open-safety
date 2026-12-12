@@ -52,6 +52,7 @@ step: complementary
 kind: emergency_stop
 mitigates: [H-01, H-02]
 safety_function: SF-02
+requires_evidence: [test_report]
 ```
 
 ## Step 3 — information for use

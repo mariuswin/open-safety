@@ -59,7 +59,7 @@ Every diagnostic has the form
 | `os:hazard`            | hazard  | group/kind, zones, phases, `estimation` and `residual` risk elements (ISO 12100 5.4–5.6) |
 | `os:measure`           | measure | 3-step method `step`, `kind`, `mitigates`, `safety_function`, cited `ehsr` (ISO 12100 6) |
 | `os:safety-function`   | SF      | `hazards`, optional `plr_inputs` S/F/P + rationale (omit to let the kernel derive them from the hazards), subsystems input/logic/output (ISO 13849-1) |
-| `os:evidence`          | document| documents addressing Annex III sections (`addresses: ["1.7.4"]`) |
+| `os:evidence`          | E       | a file in the project (`ref`) pinned by `sha256`, with `source` (issuer), `valid_until` (date or `indefinite`), `status`, `kind`; `addresses` Annex III sections, `supports` model ids |
 
 The full schema is `packages/core-schema/schema/open-safety.schema.json`;
 `examples/bench-drill/` is a complete, passing example. Quote EHSR numbers
@@ -103,6 +103,8 @@ an engineering judgement for the human, never for the agent.
 | `ISO13849-A-OCCURRENCE-HAZARD` | `occurrence_low` claimed but a hazard has occurrence medium/high: remove the claim, or a human revisits the estimate |
 | `ISO13849-PL-BELOW-PLR` | improve the weakest subsystem (category, DC, MTTFd) — a design change for the human |
 | `ISO13849-ARCH-*`, `ISO13849-CCF` | model the real architecture; if the design lacks it, report it |
+| `EVIDENCE-MISSING` | the subject needs evidence of that kind (validation report per safety function, `requires_evidence`, or a pack rule): add the real document and an `os:evidence` block that `supports` it; never invent a document |
+| `EVIDENCE-UNUSABLE`, `EVIDENCE-EXPIRED`, `EVIDENCE-CHECKSUM`, `EVIDENCE-FILE` | the document is a draft, expired, changed or missing: a human reviews and re-issues it; only then update `sha256` / `valid_until` (`sha256sum <file>`) |
 | `EU2023/1230-EHSR` | add the measure or evidence that addresses the section, or report that it is missing |
 | `EU2023/1230-ANNEXI-COMPONENT` | record the supplier EU DoC in `supplier_doc` |
 | `MODEL-*` | schema/reference errors: fix the block shape or the id |

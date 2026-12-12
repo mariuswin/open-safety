@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, cpSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, cpSync, readFileSync, rmSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { check } from '../packages/cli-reporter/src/check.ts';
 import { CLI, EXAMPLE_PACK, demoCopy, edit, replaceOnce } from './helpers.ts';
@@ -12,6 +12,8 @@ import { CLI, EXAMPLE_PACK, demoCopy, edit, replaceOnce } from './helpers.ts';
 const SF = 'safety/04-safety-functions.md';
 const HZ = 'safety/02-hazards.md';
 const MS = 'safety/03-measures.md';
+const EV = 'safety/05-evidence.md';
+const TODAY = '2026-12-12';
 
 function codes(r: ReturnType<typeof check>) {
   return r.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code);
@@ -261,6 +263,16 @@ test('packs: #script and core-predicate heads are rejected', () => {
   assert.equal(r.lean, null, 'nothing runs when the model does not load');
 });
 
+test('packs: cannot declare evidence usable or fake kernel results', () => {
+  const dir = demoCopy();
+  const pack = join(dir, 'evil-pack');
+  cpSync(EXAMPLE_PACK, pack, { recursive: true });
+  appendFileSync(join(pack, 'rules', 'drill.lp'), '\nevidence_usable("E-01").\nsf_plr("SF-01",a).\n');
+  edit(dir, 'machine.yaml', (s) => s.replace(`path:${EXAMPLE_PACK}`, 'path:evil-pack'));
+  const r = check(dir, { asOf: TODAY });
+  assert.equal(r.diagnostics.filter((x) => x.code === 'PACK-FORBIDDEN').length, 2);
+});
+
 test('loader: YAML and schema errors point at file:line', () => {
   const dir = demoCopy();
   edit(dir, HZ, replaceOnce('  severity: serious\n  exposure: frequent\n  occurrence: high', '  severity: catastrophic\n  exposure: frequent\n  occurrence: high'));
@@ -291,4 +303,106 @@ test('CLI exits 1 on errors', () => {
   assert.equal(p.status, 1);
   assert.match(p.stdout, /error\[ISO13849-CCF\] safety\/04-safety-functions\.md:\d+ SF-01/);
   assert.match(p.stdout, /FAIL/);
+});
+
+// ---------------------------------------------------------------- evidence as code
+
+const evid = (r: ReturnType<typeof check>, code: string) => r.diagnostics.filter((d) => d.code === code);
+
+test('evidence: past valid_until -> EVIDENCE-EXPIRED, requirements unmet, EHSR un-addressed', () => {
+  const dir = demoCopy();
+  assert.ok(check(dir, { asOf: TODAY }).ok);
+  // E-03 valid until 2031-11-19, E-04 until 2031-11-24, E-05 until 2031-11-30
+  const r = check(dir, { asOf: '2031-11-26' });
+  assert.equal(r.ok, false);
+  const exp = evid(r, 'EVIDENCE-EXPIRED');
+  assert.deepEqual(exp.map((d) => d.subject), ['E-03', 'E-04']);
+  assert.equal(exp[0].clause, 'open-safety evidence validity');
+  assert.deepEqual([exp[0].source?.file, exp[0].source?.line], [EV, 34]);
+  const un = evid(r, 'EVIDENCE-UNUSABLE');
+  assert.deepEqual(un.map((d) => [d.subject, d.related, d.clause, d.origin]), [
+    ['M-01', 'E-04', 'example-drill-pack §3 (illustrative)', 'pack:example-drill-pack'],
+    ['M-02', 'E-04', 'open-safety model: requires_evidence', 'clingo'],
+  ]);
+  assert.match(un[0].message, /a test report is required \(required by pack:example-drill-pack\), but no supporting evidence is usable \(E-04: it has expired\)/);
+  assert.equal(un[0].source?.file, MS);
+  // an expired report no longer addresses its Annex III section (1.5.1 stays covered by measure M-05)
+  assert.deepEqual(r.asp!.ehsrAddressed.filter((a) => a.ehsr === '1.5.1').map((a) => a.by), ['M-05']);
+  // E-05 is still valid, but expires within 90 days
+  assert.deepEqual(r.diagnostics.filter((d) => d.code === 'EVIDENCE-EXPIRING').map((d) => [d.severity, d.subject]), [['warning', 'E-05']]);
+});
+
+test('evidence: safety function without a validation report -> EVIDENCE-MISSING (ISO 13849-2)', () => {
+  const dir = demoCopy();
+  edit(dir, EV, replaceOnce('supports: [SF-01, SF-02]', 'supports: [SF-01]'));
+  const r = check(dir, { asOf: TODAY });
+  const d = evid(r, 'EVIDENCE-MISSING');
+  assert.deepEqual(d.map((x) => x.subject), ['SF-02']);
+  assert.equal(d[0].clause, 'ISO 13849-1:2023, 10; ISO 13849-2:2012, 4');
+  assert.equal(d[0].source?.file, SF);
+  assert.match(d[0].message, /a validation report is required but no os:evidence of kind validation_report lists SF-02 under supports/);
+  // the clause follows the edition
+  edit(dir, 'machine.yaml', replaceOnce('iso13849-1: 2023', 'iso13849-1: 2015'));
+  assert.equal(evid(check(dir, { asOf: TODAY }), 'EVIDENCE-MISSING')[0].clause, 'ISO 13849-1:2015, 8; ISO 13849-2:2012, 4');
+});
+
+test('evidence: Type-C pack requirement without a test report -> EVIDENCE-MISSING from the pack', () => {
+  const dir = demoCopy();
+  edit(dir, EV, replaceOnce('supports: [M-01, M-02]', 'supports: [M-02]'));
+  const r = check(dir, { asOf: TODAY });
+  const d = evid(r, 'EVIDENCE-MISSING');
+  assert.deepEqual(d.map((x) => [x.subject, x.clause, x.origin]), [['M-01', 'example-drill-pack §3 (illustrative)', 'pack:example-drill-pack']]);
+  // a report of the wrong kind does not count
+  edit(dir, EV, replaceOnce('supports: [M-02]', 'supports: [M-01, M-02]'));
+  edit(dir, EV, replaceOnce('kind: test_report\nsupports: [M-01, M-02]', 'kind: document\nsupports: [M-01, M-02]'));
+  assert.deepEqual(evid(check(dir, { asOf: TODAY }), 'EVIDENCE-MISSING').map((x) => x.subject), ['M-01', 'M-02']);
+});
+
+test('evidence: changed file -> EVIDENCE-CHECKSUM and dependent requirements unmet', () => {
+  const dir = demoCopy();
+  appendFileSync(join(dir, 'evidence', 'BD-350-validation-13849-2.md'), '\nedited after review\n');
+  const r = check(dir, { asOf: TODAY });
+  assert.deepEqual(evid(r, 'EVIDENCE-CHECKSUM').map((d) => [d.subject, d.source?.file, d.source?.line]), [['E-05', EV, 62]]);
+  assert.deepEqual(evid(r, 'EVIDENCE-UNUSABLE').map((d) => [d.subject, d.related]), [['SF-01', 'E-05'], ['SF-02', 'E-05']]);
+  assert.match(evid(r, 'EVIDENCE-UNUSABLE')[0].message, /E-05: its file changed \(checksum mismatch\)/);
+});
+
+test('evidence: missing file -> EVIDENCE-FILE, Annex III section un-addressed', () => {
+  const dir = demoCopy();
+  rmSync(join(dir, 'evidence', 'BD-350-rating-plate.md'));
+  const r = check(dir, { asOf: TODAY });
+  assert.deepEqual(evid(r, 'EVIDENCE-FILE').map((d) => d.subject), ['E-02']);
+  assert.ok(evid(r, 'EU2023/1230-EHSR').some((d) => d.subject === '1.7.3'));
+});
+
+test('evidence: a draft does not satisfy a requirement', () => {
+  const dir = demoCopy();
+  edit(dir, EV, replaceOnce('valid_until: 2031-11-24\nstatus: released', 'valid_until: 2031-11-24\nstatus: draft'));
+  const un = evid(check(dir, { asOf: TODAY }), 'EVIDENCE-UNUSABLE');
+  assert.deepEqual(un.map((d) => d.subject), ['M-01', 'M-02']);
+  assert.match(un[0].message, /E-04: it is still a draft/);
+});
+
+test('evidence: schema requires checksum, issuer and validity; ref stays in the project', () => {
+  const dir = demoCopy();
+  edit(dir, EV, replaceOnce('sha256: 8e27c10070c00baf0569d1c93a577c139cc544cdeabdcb9ac0771a6bf624ec9a\n', ''));
+  edit(dir, EV, replaceOnce('ref: evidence/BD-350-manual.md', 'ref: ../../etc/passwd'));
+  edit(dir, EV, replaceOnce('supports: [SF-01, SF-02]', 'supports: [SF-01, SF-09]'));
+  const r = check(dir, { asOf: TODAY });
+  const msgs = r.diagnostics.filter((d) => d.code === 'MODEL-SCHEMA').map((d) => `${d.source?.line} ${d.message}`).join('\n');
+  assert.match(msgs, /os:evidence E-02 \/: missing required field "sha256"/);
+  assert.match(msgs, /os:evidence E-01 \/ref: must match/);
+  assert.equal(r.model, null);
+});
+
+test('CLI --as-of selects the evaluation date', () => {
+  const dir = demoCopy();
+  const ok = spawnSync(process.execPath, [CLI, 'check', dir, '--as-of', TODAY], { encoding: 'utf8' });
+  assert.equal(ok.status, 0, ok.stdout);
+  assert.match(ok.stdout, /Evidence \(as of 2026-12-12\)  5\/5 usable|Evidence \(as of 2026-12-12\)  4\/5 usable · requirements 4\/4 satisfied/);
+  const late = spawnSync(process.execPath, [CLI, 'check', '--as-of', '2032-01-01', dir], { encoding: 'utf8' });
+  assert.equal(late.status, 1);
+  assert.match(late.stdout, /error\[EVIDENCE-EXPIRED\] safety\/05-evidence\.md:62 E-05/);
+  const bad = spawnSync(process.execPath, [CLI, 'check', dir, '--as-of', 'tomorrow'], { encoding: 'utf8' });
+  assert.equal(bad.status, 2);
 });

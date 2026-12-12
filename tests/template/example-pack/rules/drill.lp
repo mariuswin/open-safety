@@ -3,9 +3,11 @@
 % Contract (docs/pack-contract.md):
 %   * read the core input vocabulary (machine_type/1, hazard_kind/2, ...) and
 %     core derived predicates (needs_reduction/1, risk/4, sf_verified/1, ...)
+%   * read the Lean kernel results (hazard_plr/2, sf_plr/2, sf_pl/2, pl_rank/2)
 %   * report ONLY through
 %       pack_check(Pack, Id, Clause, Text, Status)        Status: pass | fail
 %       pack_diag(Pack, Severity, Code, Clause, Subject, Related, Message)
+%       pack_requires_evidence(Pack, Subject, Kind, Clause)  checked by the core
 %   * prefix every helper predicate with the pack slug (here: xdrill_)
 %   * no #script / #include / #external / #const / #show
 
@@ -29,9 +31,10 @@ pack_diag("example-drill-pack",error,"EX-DRILL-1","example-drill-pack §1 (illus
   :- xdrill_fail(1,H).
 
 % EX-DRILL-2: the interlocked chuck guard function needs at least PL c
-% (illustrative floor on top of the risk graph result).
+% (illustrative floor on top of the risk graph result). Uses the PLr the Lean
+% kernel proved (sf_plr/2), compared via pl_rank/2.
 xdrill_interlock_sf(S) :- xdrill_applies, sf_kind(S,guard_interlock), sf_hazard(S,H), hazard_zone(H,"spindle").
-xdrill_weak(S) :- xdrill_interlock_sf(S), sf_param(S,s,s1), sf_param(S,f,f1), sf_param(S,p,p1).
+xdrill_weak(S) :- xdrill_interlock_sf(S), sf_plr(S,P), pl_rank(P,R), R < 2.
 xdrill_has_interlock :- xdrill_interlock_sf(_).
 
 pack_check("example-drill-pack","EX-DRILL-2","example-drill-pack §2 (illustrative)",
@@ -43,3 +46,10 @@ pack_check("example-drill-pack","EX-DRILL-2","example-drill-pack §2 (illustrati
 pack_diag("example-drill-pack",error,"EX-DRILL-2","example-drill-pack §2 (illustrative)",S,"",
           "spindle guard interlock must not be designed below PL c")
   :- xdrill_weak(S).
+
+% EX-DRILL-3: an interlocked movable guard is only complete with a function
+% test report (illustrative Type-C-style evidence requirement). The core
+% evidence rules check that a released, intact, unexpired test_report lists
+% the measure under `supports`.
+pack_requires_evidence("example-drill-pack",M,test_report,"example-drill-pack §3 (illustrative)")
+  :- xdrill_applies, measure_kind(M,interlocked_movable_guard).
