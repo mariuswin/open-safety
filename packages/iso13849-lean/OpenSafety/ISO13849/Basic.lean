@@ -81,6 +81,8 @@ structure Finding where
   code : String
   clause : String
   subject : String
+  /-- second model id the finding refers to (e.g. the hazard behind a parameter finding) -/
+  related : String := ""
   message : String
   deriving Repr
 

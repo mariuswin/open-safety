@@ -10,7 +10,8 @@
 #defined sf/1. #defined sf_kind/2. #defined sf_hazard/2. #defined sf_param/3.
 #defined subsystem/2. #defined subsystem_role/2. #defined subsystem_device/2. #defined subsystem_declared/1. #defined supplier_doc/1.
 #defined evidence/1. #defined evidence_addresses/2. #defined evidence_status/2.
-#defined sf_verified/1. #defined sf_failed/1.
+#defined sf_verified/1. #defined sf_failed/1. #defined sf_param_declared/1.
+#defined pl_rank/2. #defined hazard_plr/2. #defined sf_plr/2. #defined sf_pl/2.
 #defined pack_diag/7. #defined pack_check/5.
 
 #show diag/6.

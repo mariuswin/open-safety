@@ -27,12 +27,19 @@ export function formatReport(r: CheckResult, opts: { verbose?: boolean; cwd?: st
     out.push(dim(`  tools   ${r.versions.lean} · ${r.versions.clingo} · node ${r.versions.node}`));
   }
 
+  if (r.lean && r.lean.hazards.length) {
+    const n = r.lean.theorems.filter((t) => t.proved).length;
+    out.push('', bold('Hazard → PLr (Lean kernel)') + dim(`  ${n}/${r.lean.theorems.length} theorems proved`));
+    out.push('  ' + r.lean.hazards.map((h) => `${h.id} ${h.params.s} ${h.params.f} ${h.params.p} → ${h.plr}${h.proved ? '' : red(' ✘')}`).join(dim(' · ')));
+  }
+
   if (r.lean && r.lean.results.length) {
     out.push('', bold(`Safety functions — ISO 13849-1:${r.model?.machine.editions['iso13849-1']} (Lean kernel)`));
     for (const sf of r.lean.results) {
       const verdict = sf.proved ? green('✔ proved') : red('✘ not proved');
       const occ = sf.occurrence_low ? ' −1 (low occurrence)' : '';
-      out.push(`  ${bold(sf.id)}  PLr ${sf.plr} (${sf.risk}${occ})  →  PFH ≤ ${sf.pfh_hi ?? '—'}/h  →  PL achieved ${sf.achieved ?? '—'}   ${verdict} ${dim(sf.theorem)}`);
+      const how = sf.risk_declared ? '' : ', derived';
+      out.push(`  ${bold(sf.id)}  PLr ${sf.plr} (${sf.risk}${how}${occ})  →  PFH ≤ ${sf.pfh_hi ?? '—'}/h  →  PL achieved ${sf.achieved ?? '—'}   ${verdict} ${dim(sf.theorem)}`);
       for (const ss of sf.subsystems) {
         const detail = ss.category
           ? `Cat ${ss.category} · MTTFd ${ss.mttfd_years ?? '?'} y (${ss.mttfd_band ?? 'n/a'}) · DCavg ${ss.dc_percent ?? '?'} % (${ss.dc_band})${ss.ccf !== null ? ` · CCF ${ss.ccf}` : ''}`

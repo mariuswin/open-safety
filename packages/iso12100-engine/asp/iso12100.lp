@@ -83,18 +83,11 @@ iso_diag(warning,"MODEL-SF-UNUSED","open-safety model schema v0",SF,"",
      "safety function is not referenced by any protective measure")
   :- sf(SF), not sf_used(SF).
 
-% ---------------------------------------------------------------- ISO 13849-1 Annex A consistency
-% open-safety convention linking ISO 12100 risk elements to the ISO 13849-1
-% risk graph: the SF parameters must not be milder than the estimate of any
-% hazard the SF addresses (estimate taken WITHOUT the safety function).
-param_floor(H,s,s2) :- est(H,initial,Sev,_,_,_), Sev != slight.
-param_floor(H,f,f2) :- est(H,initial,_,frequent,_,_).
-param_floor(H,p,p2) :- est(H,initial,_,_,_,impossible).
-milder(s,s1,s2). milder(f,f1,f2). milder(p,p1,p2).
-
-iso_diag(error,"ISO13849-A-PARAM","ISO 13849-1:2015, Annex A.2; ISO 12100:2010, 5.5.2",SF,H,
-     "risk graph parameter is milder than the risk estimation of the addressed hazard; PLr would be underestimated")
-  :- sf_hazard(SF,H), sf_param(SF,K,V), param_floor(H,K,F), milder(K,V,F).
+% ---------------------------------------------------------------- ISO 13849-1 Annex A
+% The mapping from the ISO 12100 estimate to the risk graph and the check that
+% declared S/F/P are not milder than any addressed hazard (ISO13849-A-PARAM)
+% are computed and proved by the Lean kernel (OpenSafety/ISO13849/Hazard.lean).
+% Their results arrive here as hazard_plr/2, sf_plr/2, sf_pl/2 (see pack contract).
 
 engine_error(iso12100) :- iso_diag(error,_,_,_,_,_).
 

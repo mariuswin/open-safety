@@ -137,13 +137,72 @@ test('Clingo/ISO 12100: risk reduced by information only -> 3-step-method violat
   assert.equal(d.source?.file, HZ);
 });
 
-test('Clingo/ISO 13849 Annex A: S1 for a serious-injury hazard is rejected', () => {
+test('Lean/Annex A: S1 for a serious-injury hazard is rejected, per hazard', () => {
   const dir = demoCopy();
   edit(dir, SF, replaceOnce('  S: S2\n  F: F2\n  P: P1\n  rationale: serious', '  S: S1\n  F: F2\n  P: P1\n  rationale: serious'));
   const r = check(dir);
   const d = r.diagnostics.filter((x) => x.code === 'ISO13849-A-PARAM');
-  assert.ok(d.length >= 1);
-  assert.equal(d[0].subject, 'SF-01');
+  assert.deepEqual(d.map((x) => [x.subject, x.related]), [['SF-01', 'H-01'], ['SF-01', 'H-02']]);
+  assert.equal(d[0].origin, 'lean');
+  assert.equal(d[0].clause, 'ISO 13849-1:2023, Annex A; ISO 12100:2010, 5.5.2');
+  assert.equal(d[0].source?.file, SF);
+  assert.equal(d[0].source?.line, 16);
+  assert.match(d[0].message, /S1 F2 P1 is milder than S2 F2 P1 .* \(b < d\)/);
+  const sf1 = r.lean!.results.find((x) => x.id === 'SF-01')!;
+  assert.equal(sf1.proved, false);
+  // the coverage corollary rests on the rejected theorem: flagged via its axioms, not counted as proved
+  const cov = r.lean!.theorems.find((t) => t.name === 'Machine.sf_1_covers_hazards')!;
+  assert.equal(cov.proved, false);
+  assert.ok(cov.axioms.includes('sorryAx'));
+  assert.ok(!r.diagnostics.some((x) => x.code === 'TOOL-LEAN-INCONSISTENT'));
+});
+
+test('Lean/Annex A: worse hazard estimate raises the hazard PLr theorem above the declared risk graph', () => {
+  const dir = demoCopy();
+  // H-01: avoidance possible -> impossible
+  edit(dir, HZ, replaceOnce('  occurrence: medium\n  avoidance: possible\n  rationale: operator', '  occurrence: medium\n  avoidance: impossible\n  rationale: operator'));
+  const r = check(dir);
+  const h1 = r.lean!.hazards.find((x) => x.id === 'H-01')!;
+  assert.deepEqual([h1.params, h1.plr, h1.proved, h1.theorem], [{ s: 'S2', f: 'F2', p: 'P2' }, 'e', true, 'Machine.hz_1_PLr']);
+  const d = r.diagnostics.filter((x) => x.code === 'ISO13849-A-PARAM');
+  assert.deepEqual(d.map((x) => [x.subject, x.related]), [['SF-01', 'H-01'], ['SF-02', 'H-01']]);
+  assert.match(readFileSync(join(dir, '.open-safety', 'lean', 'Machine.lean'), 'utf8'),
+    /theorem hz_1_PLr : hazardParams hz_1 = ⟨\.S2, \.F2, \.P2⟩ ∧ hazardPLr hz_1 = \.e := by decide/);
+  // the Lean results reach Clingo as facts
+  assert.match(readFileSync(join(dir, '.open-safety', 'facts.lp'), 'utf8'), /hazard_plr\("H-01",e\)\.[\s\S]*sf_plr\("SF-01",d\)\./);
+});
+
+test('Lean/Annex A: omitted plr_inputs are derived from the hazards (worst case)', () => {
+  const dir = demoCopy();
+  edit(dir, SF, replaceOnce('plr_inputs:\n  S: S2\n  F: F2\n  P: P1\n  rationale: serious irreversible injury; operator near spindle on every cycle; low speeds and hand feed allow withdrawal\n', ''));
+  // and make one hazard worse: the derived graph must follow it
+  edit(dir, HZ, replaceOnce('id: H-02\ntitle: Cuts from the rotating drill bit and sharp swarf\ngroup: mechanical\nkind: cutting\nzones: [spindle, table]\nphases: [operation, setting, cleaning]\nestimation:\n  severity: serious\n  exposure: frequent\n  occurrence: medium\n  avoidance: possible',
+    'id: H-02\ntitle: Cuts from the rotating drill bit and sharp swarf\ngroup: mechanical\nkind: cutting\nzones: [spindle, table]\nphases: [operation, setting, cleaning]\nestimation:\n  severity: serious\n  exposure: frequent\n  occurrence: medium\n  avoidance: impossible'));
+  const r = check(dir);
+  const sf1 = r.lean!.results.find((x) => x.id === 'SF-01')!;
+  assert.deepEqual([sf1.risk, sf1.risk_declared, sf1.plr], ['S2 F2 P2', false, 'e']);
+  assert.equal(r.lean!.theorems.find((t) => t.name === 'Machine.sf_1_PLr')!.proved, true);
+  // PL d design no longer suffices for the derived PLr e
+  assert.ok(r.diagnostics.some((x) => x.code === 'ISO13849-PL-BELOW-PLR' && x.subject === 'SF-01'));
+  // derived parameters are still visible to rule programs
+  assert.match(readFileSync(join(dir, '.open-safety', 'facts.lp'), 'utf8'), /sf_param\("SF-01",p,p2\)\./);
+});
+
+test('Lean/Annex A 2023: occurrence_low needs a low occurrence estimate on every hazard', () => {
+  const dir = demoCopy();
+  edit(dir, SF, replaceOnce('  rationale: serious irreversible injury', '  occurrence_low: guard opened only for bit changes with the motor stopped\n  rationale: serious irreversible injury'));
+  const r = check(dir);
+  const d = r.diagnostics.filter((x) => x.code === 'ISO13849-A-OCCURRENCE-HAZARD');
+  assert.deepEqual(d.map((x) => [x.subject, x.related]), [['SF-01', 'H-01'], ['SF-01', 'H-02']]);
+  assert.equal(d[0].clause, 'ISO 13849-1:2023, Annex A; ISO 12100:2010, 5.5.2.3.2');
+  assert.equal(d[0].source?.file, SF);
+  // no coverage theorem is claimed when the reduction is applied
+  assert.equal(r.lean!.results.find((x) => x.id === 'SF-01')!.covers_theorem, null);
+  // estimating the hazardous event as unlikely for both hazards makes the claim consistent
+  edit(dir, HZ, (x) => x.replaceAll('estimation:\n  severity: serious\n  exposure: frequent\n  occurrence: medium', 'estimation:\n  severity: serious\n  exposure: frequent\n  occurrence: low'));
+  const r2 = check(dir);
+  assert.ok(!r2.diagnostics.some((x) => x.code === 'ISO13849-A-OCCURRENCE-HAZARD'));
+  assert.equal(r2.lean!.results.find((x) => x.id === 'SF-01')!.plr, 'c');
 });
 
 test('Clingo/ISO 12100: unjustified medium residual risk', () => {

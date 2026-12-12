@@ -39,6 +39,7 @@ export interface CheckResult {
   versions: { engine: string; lean: string; clingo: string; node: string };
 }
 
+const paramsOf = (risk: string) => { const [s, f, p] = risk.split(' '); return { s, f, p }; };
 const s = (t: Term) => (typeof t === 'object' ? JSON.stringify(t) : String(t));
 
 function summarise(atoms: Atom[]): AspSummary {
@@ -100,9 +101,16 @@ export function check(dir: string): CheckResult {
   diagnostics.push(...lean.diagnostics);
 
   // 2. Clingo: ISO 12100 + EU 2023/1230 + declared packs, with Lean verdicts as facts
-  const verdicts = model.safetyFunctions.map((sf) => ({ id: sf.id, proved: lean.results.find((r) => r.id === sf.id)?.proved ?? false }));
+  const leanFacts = {
+    safetyFunctions: model.safetyFunctions.map((sf) => {
+      const r = lean.results.find((x) => x.id === sf.id);
+      const t = lean.theorems.find((x) => x.name === r?.plr_theorem);
+      return { id: sf.id, proved: r?.proved ?? false, plr: t?.proved ? r!.plr : undefined, achieved: r?.proved ? r.achieved : undefined, params: r ? paramsOf(r.risk) : undefined };
+    }),
+    hazards: lean.hazards.map((h) => ({ id: h.id, plr: h.plr, proved: h.proved })),
+  };
   const factsFile = join(outDir, 'facts.lp');
-  writeFileSync(factsFile, compileFacts(model, verdicts));
+  writeFileSync(factsFile, compileFacts(model, leanFacts));
   const files = [...ISO12100_RULES, ...EU_MACHINERY_RULES, ...model.packs.flatMap((p) => p.ruleFiles), SHOW_LP, factsFile];
   const cl = runClingo(files);
   versions.clingo = cl.version;

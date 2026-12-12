@@ -58,7 +58,7 @@ Every diagnostic has the form
 | `os:limits`            | project | limits of the machine, phases, zones (ISO 12100 5.3) |
 | `os:hazard`            | hazard  | group/kind, zones, phases, `estimation` and `residual` risk elements (ISO 12100 5.4–5.6) |
 | `os:measure`           | measure | 3-step method `step`, `kind`, `mitigates`, `safety_function`, cited `ehsr` (ISO 12100 6) |
-| `os:safety-function`   | SF      | `plr_inputs` S/F/P + rationale, subsystems input/logic/output (ISO 13849-1) |
+| `os:safety-function`   | SF      | `hazards`, optional `plr_inputs` S/F/P + rationale (omit to let the kernel derive them from the hazards), subsystems input/logic/output (ISO 13849-1) |
 | `os:evidence`          | document| documents addressing Annex III sections (`addresses: ["1.7.4"]`) |
 
 The full schema is `packages/core-schema/schema/open-safety.schema.json`;
@@ -82,8 +82,13 @@ A subsystem is either **declared** or **designed**:
   `test_on_demand`, and `test_channel_mttfd_years`.
 
 The kernel computes PFH and PL like SISTEMA, so never type a computed PFH or
-PL into a designed subsystem. `occurrence_low` (2023 only) lowers PLr by one
-level. It is an engineering judgement for the human, never for the agent.
+PL into a designed subsystem. The kernel also derives each hazard's PLr from
+its initial estimate (slight → S1, serious/fatal → S2; rare → F1, frequent →
+F2; possible → P1, impossible → P2). Prefer omitting `plr_inputs` so the PLr
+follows the hazard estimates; declare them only with a rationale, and never
+milder than a hazard. `occurrence_low` (2023 only) lowers PLr by one level and
+requires every addressed hazard to be estimated with `occurrence: low`. It is
+an engineering judgement for the human, never for the agent.
 
 ## Common diagnostics and the right fix
 
@@ -94,7 +99,8 @@ level. It is an engineering judgement for the human, never for the agent.
 | `ISO12100-6.3.5-COMPLEMENTARY` | an e-stop is not a safeguard; add a guard / protective device |
 | `ISO12100-5.6-RESIDUAL-*` | reduce risk further; acceptance is a human decision |
 | `ISO12100-6.2.11-SRPCS` | link the measure to an `os:safety-function` |
-| `ISO13849-A-PARAM` | S/F/P are milder than the hazard estimate: correct S/F/P (never lower the hazard estimate to match) |
+| `ISO13849-A-PARAM` | S/F/P are milder than the estimate of the hazard in `related`: correct S/F/P or omit them (never lower the hazard estimate to match) |
+| `ISO13849-A-OCCURRENCE-HAZARD` | `occurrence_low` claimed but a hazard has occurrence medium/high: remove the claim, or a human revisits the estimate |
 | `ISO13849-PL-BELOW-PLR` | improve the weakest subsystem (category, DC, MTTFd) — a design change for the human |
 | `ISO13849-ARCH-*`, `ISO13849-CCF` | model the real architecture; if the design lacks it, report it |
 | `EU2023/1230-EHSR` | add the measure or evidence that addresses the section, or report that it is missing |

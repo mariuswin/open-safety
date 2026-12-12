@@ -124,14 +124,27 @@ export function renderDossier(r: CheckResult): string {
   const edition = mf.editions['iso13849-1'];
   L.push(`## 6. Safety functions (EN ISO 13849-1:${edition})`, '');
   L.push('PLr from the risk graph (Annex A). PL achieved by the quantitative method: PFH of each subsystem from category, MTTFd and DCavg (Markov models of the designated architectures, Annex K equivalent), summed over the subsystems; the PL is the lower of the PL of the total PFH and the lowest subsystem PL. Every verdict is a theorem checked by the Lean 4 kernel (`decide +kernel`); PFH values are kernel-proved upper bounds.', '');
+  const proved = (name: string | null | undefined) => r.lean?.theorems.find((t) => t.name === name)?.proved ?? false;
+  const thm = (name: string | null | undefined) => (name ? `\`${name}\` ${proved(name) ? '✔ proved' : '✘ not proved'}` : '—');
+  const hz = r.lean?.hazards ?? [];
+  if (hz.length) {
+    L.push('### Hazard → PLr derivation', '');
+    L.push('Each hazard\'s initial ISO 12100 estimate (without the safety function) is mapped to the risk graph parameters (severity slight → S1, serious/fatal → S2; exposure rare → F1, frequent → F2; avoidance possible → P1, impossible → P2) and the PLr is read from the graph. Every row is a theorem checked by the Lean kernel.', '');
+    L.push(table(['Hazard', 'Initial estimate (S / E / O / A)', 'Risk graph', 'PLr', 'Theorem'], hz.map((h) => {
+      const e = m.hazards.find((x) => x.id === h.id)!.estimation;
+      return [h.id, `${e.severity} / ${e.exposure} / ${e.occurrence} / ${e.avoidance}`, `${h.params.s} ${h.params.f} ${h.params.p}`, h.plr, thm(h.theorem)];
+    })), '');
+  }
   for (const sf of m.safetyFunctions) {
     const res = lean.find((x) => x.id === sf.id);
+    const p = sf.plr_inputs;
     L.push(`### ${sf.id} — ${sf.name}`, '');
     L.push(table(['Item', 'Value'], [
-      ['Kind', sf.kind], ['Hazards', sf.hazards.join(', ')],
-      ['Risk graph', `${sf.plr_inputs.S} ${sf.plr_inputs.F} ${sf.plr_inputs.P} — ${sf.plr_inputs.rationale}`],
-      ...(sf.plr_inputs.occurrence_low ? [['Low probability of occurrence (−1 level)', sf.plr_inputs.occurrence_low]] : []),
-      ['PLr', res?.plr ?? '—'],
+      ['Kind', sf.kind], ['Hazards', sf.hazards.map((h) => `${h} (PLr ${hz.find((x) => x.id === h)?.plr ?? '—'})`).join(', ')],
+      ['Risk graph', p ? `${p.S} ${p.F} ${p.P} (declared) — ${p.rationale}` : `${res?.risk ?? '—'} (derived by the kernel: worst case over the hazards)`],
+      ...(p?.occurrence_low ? [['Low probability of occurrence (−1 level)', p.occurrence_low]] : []),
+      ['PLr', res ? `${res.plr} — ${thm(res.plr_theorem)}` : '—'],
+      ['PLr covers every hazard', res ? (res.covers_theorem ? thm(res.covers_theorem) : 'not claimed (2023 occurrence reduction applied)') : '—'],
       ['PFH (total, upper bound)', res?.pfh_hi ? `${res.pfh_hi} /h` : '—'],
       ['PL achieved', res?.achieved ?? '—'],
       ['Verdict', res ? (res.proved ? `PASS — theorem \`${res.theorem}\` proved` : `FAIL — theorem \`${res.theorem}\` not provable`) : 'not evaluated'],

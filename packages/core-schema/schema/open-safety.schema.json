@@ -665,7 +665,6 @@
         "name",
         "kind",
         "hazards",
-        "plr_inputs",
         "subsystems"
       ],
       "properties": {
@@ -698,7 +697,7 @@
         },
         "plr_inputs": {
           "type": "object",
-          "description": "Risk graph parameters for PLr (ISO 13849-1, Annex A).",
+          "description": "Risk graph parameters for PLr (ISO 13849-1, Annex A). Optional: when omitted, the Lean kernel derives S/F/P from the initial estimates of the listed hazards (worst case per parameter). When given, they must not be milder than any hazard's derived parameters.",
           "additionalProperties": false,
           "required": [
             "S",

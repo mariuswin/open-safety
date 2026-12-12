@@ -25,7 +25,7 @@
   software (clause 7 in 2023), systematic failures, ISO 13849-2 validation.
 -/
 import OpenSafety.ISO13849.Basic
-import OpenSafety.ISO13849.PLr
+import OpenSafety.ISO13849.Hazard
 import OpenSafety.ISO13849.PFH
 
 namespace OpenSafety.ISO13849
@@ -242,10 +242,44 @@ def evalSubsystem (ed : Edition) (s : Subsystem) : SubsystemResult :=
 structure SafetyFunction where
   id : String
   name : String
-  risk : RiskParams
+  /-- Risk graph parameters as declared by the manufacturer; `none` = derive them from the hazards. -/
+  risk : Option RiskParams := none
+  /-- The hazards the safety function reduces, with their initial ISO 12100 estimate. -/
+  hazards : List Hazard := []
   occurrenceLow : Bool := false
   subsystems : List Subsystem
   deriving Repr
+
+/-- Risk graph parameters used for PLr: the declared ones, or the parameter-wise
+    worst case over the addressed hazards (`joinAll`). -/
+def SafetyFunction.params (sf : SafetyFunction) : RiskParams := sf.risk.getD (joinAll sf.hazards)
+
+/-- PLr of a safety function (ISO 13849-1, Annex A; 2023: optional reduction for low occurrence). -/
+def sfPLr (ed : Edition) (sf : SafetyFunction) : PL := requiredPLEd ed sf.params sf.occurrenceLow
+
+/-- Consistency between the declared risk graph and the hazard estimates
+    (ISO 13849-1 Annex A.2 ↔ ISO 12100 5.5.2). Every finding is an error. -/
+def paramFindings (ed : Edition) (sf : SafetyFunction) : List Finding :=
+  let cl := Clause.ref ed
+  let dom : List Finding := match sf.risk with
+    | none => []
+    | some r => sf.hazards.filterMap fun h =>
+        if r.dominates (hazardParams h) then none else
+        some { code := "ISO13849-A-PARAM", clause := cl .annexA ++ "; ISO 12100:2010, 5.5.2", subject := sf.id, related := h.id,
+               message := s!"risk graph {r.toString} is milder than {(hazardParams h).toString} derived from the estimate of {h.id}; PLr would be underestimated ({requiredPL r} < {hazardPLr h})" }
+  let occ : List Finding := if !sf.occurrenceLow || ed = .e2015 then [] else
+    sf.hazards.filterMap fun h =>
+      if h.initial.occurrence = .low then none else
+      some { code := "ISO13849-A-OCCURRENCE-HAZARD", clause := cl .annexA ++ "; ISO 12100:2010, 5.5.2.3.2", subject := sf.id, related := h.id,
+             message := s!"occurrence_low lowers PLr by one level, but {h.id} is estimated with occurrence of the hazardous event other than low" }
+  dom ++ occ
+
+theorem paramFindings_errors (ed : Edition) (sf : SafetyFunction) : (paramFindings ed sf).all (·.isError) = true := by
+  unfold paramFindings
+  simp only [List.all_append, Bool.and_eq_true, List.all_eq_true]
+  constructor
+  · cases sf.risk <;> simp [List.mem_filterMap] <;> intros <;> subst_vars <;> rfl
+  · split <;> simp [List.mem_filterMap] <;> intros <;> subst_vars <;> rfl
 
 structure SFResult where
   id : String
@@ -265,7 +299,7 @@ def SFResult.pass (r : SFResult) : Bool :=
 
 def evaluate (ed : Edition) (sf : SafetyFunction) : SFResult :=
   let cl := Clause.ref ed
-  let plr := requiredPLEd ed sf.risk sf.occurrenceLow
+  let plr := sfPLr ed sf
   let subs := sf.subsystems.map (evalSubsystem ed)
   let subFindings := subs.flatMap (·.findings)
   let complete := !subs.isEmpty && subs.all fun s => s.pl.isSome && s.pfhHi.isSome
@@ -285,12 +319,12 @@ def evaluate (ed : Edition) (sf : SafetyFunction) : SFResult :=
   let verdictF : List Finding := match achieved with
     | some pa => if pa.atLeast plr then [] else
         [{ code := "ISO13849-PL-BELOW-PLR", clause := cl .verification, subject := sf.id,
-           message := s!"PL achieved {pa} is below PLr {plr} (risk graph {sf.risk.toString})" }]
+           message := s!"PL achieved {pa} is below PLr {plr} (risk graph {sf.params.toString})" }]
     | none => if complete then
         [{ code := "ISO13849-PFH-HIGH", clause := cl .combination, subject := sf.id,
            message := "total PFH of the safety function is 1e-4 per hour or more" }] else []
   { id := sf.id, plr, subsystems := subs, pfhLo := lo, pfhHi := hi, achieved,
-    findings := subFindings ++ occF ++ emptyF ++ verdictF }
+    findings := subFindings ++ paramFindings ed sf ++ occF ++ emptyF ++ verdictF }
 
 /-- Soundness of the verdict: a passing result carries an achieved PL ≥ PLr and no error finding. -/
 theorem pass_sound (r : SFResult) (h : r.pass = true) :
@@ -301,5 +335,53 @@ theorem pass_sound (r : SFResult) (h : r.pass = true) :
   | some pa =>
     simp only [ha, Bool.and_eq_true] at h
     exact ⟨h.1, pa, rfl, h.2⟩
+
+
+/-! ## Hazard coverage: a passing safety function covers the PLr of every hazard it addresses -/
+
+theorem evaluate_plr (ed : Edition) (sf : SafetyFunction) : (evaluate ed sf).plr = sfPLr ed sf := rfl
+
+theorem paramFindings_sub (ed : Edition) (sf : SafetyFunction) :
+    ∀ f ∈ paramFindings ed sf, f ∈ (evaluate ed sf).findings := by
+  intro f hf
+  dsimp only [evaluate]
+  simp only [List.mem_append]
+  exact Or.inl (Or.inl (Or.inl (Or.inr hf)))
+
+theorem nil_of_all_error {l : List Finding} (h1 : l.all (·.isError) = true) (h2 : l.all (!·.isError) = true) : l = [] := by
+  cases l with
+  | nil => rfl
+  | cons x t => simp_all
+
+/-- **Soundness of the hazard → PLr chain.** If the kernel accepts a safety function
+    (`pass`) and no low-occurrence reduction is applied, its PLr is at least the PLr
+    derived from the ISO 12100 estimate of every hazard it addresses. -/
+theorem pass_covers_hazards (ed : Edition) (sf : SafetyFunction) (hp : (evaluate ed sf).pass = true)
+    (hocc : sf.occurrenceLow = false ∨ ed = .e2015) :
+    ∀ h ∈ sf.hazards, (evaluate ed sf).plr.atLeast (hazardPLr h) = true := by
+  intro h hm
+  have hplr : (evaluate ed sf).plr = requiredPL sf.params := by
+    rw [evaluate_plr]; unfold sfPLr requiredPLEd
+    rcases hocc with h0 | h0 <;> simp [h0]
+  rw [hplr]
+  have hno : (paramFindings ed sf).all (!·.isError) = true := by
+    have := (pass_sound _ hp).1
+    rw [List.all_eq_true] at this ⊢
+    exact fun f hf => this f (paramFindings_sub ed sf f hf)
+  have hnil := nil_of_all_error (paramFindings_errors ed sf) hno
+  unfold SafetyFunction.params
+  cases hr : sf.risk with
+  | none => exact joinAll_PLr_covers sf.hazards h hm
+  | some r =>
+    simp only [Option.getD_some]
+    apply requiredPL_mono
+    unfold paramFindings at hnil
+    rw [hr] at hnil
+    have hdom := (List.append_eq_nil_iff.mp hnil).1
+    rw [List.filterMap_eq_nil_iff] at hdom
+    have := hdom h hm
+    split at this
+    · assumption
+    · simp at this
 
 end OpenSafety.ISO13849

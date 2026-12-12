@@ -147,8 +147,15 @@ checking.
 edition-specific rules follow it. The kernel encodes SISTEMA's quantitative
 method, computed with exact rationals:
 
-- **PLr:** from the risk graph (Annex A). The 2023 edition adds the one-level
-  reduction for a low probability of occurrence (with a justification).
+- **Hazard → PLr:** every hazard's initial ISO 12100 estimate is mapped to the
+  risk graph parameters S/F/P (Annex A) and its PLr is a theorem
+  (`hz_N_PLr`). A safety function either declares S/F/P (which must dominate
+  every addressed hazard) or omits them and gets the worst case over its
+  hazards. `pass_covers_hazards` proves that a passing safety function covers
+  the PLr of every hazard it addresses; each machine gets an instance of it
+  (`sf_N_covers_hazards`). The 2023 one-level reduction for a low probability
+  of occurrence needs a justification and a `low` occurrence estimate on every
+  addressed hazard.
 - **Component and channel data:**
   - B10d → n_op, MTTFd and T10d (Annex C), with a warning when T10d is shorter
     than the mission time;
@@ -168,8 +175,10 @@ method, computed with exact rationals:
   of the PL band is used.
 - **Safety function:** the PFH sum, with the PL capped by the weakest
   subsystem.
-- **Proofs:** risk-graph monotonicity, band data checks, and `pass_sound`.
-  Every verdict is a `decide +kernel` theorem.
+- **Proofs:** risk-graph monotonicity, band data checks, `pass_sound` and
+  `pass_covers_hazards`. Every verdict is a `decide +kernel` theorem, and the
+  runner audits each machine theorem with `#print axioms`: a proof that rests
+  on `sorryAx` or on a non-kernel axiom is not counted as proved.
 
 **Not encoded yet:**
 
@@ -188,8 +197,7 @@ additive index over the 5.5.2 risk elements; ISO 12100 prescribes no scoring),
 coverage of life-cycle phases (5.4), the need for and order of the 3-step
 method (6.1), e-stop not being a substitute for safeguarding (6.3.5), residual
 risk evaluation and justification (5.6), control-dependent measures requiring
-an SRP/CS (6.2.11), and consistency between the hazard estimate and the S/F/P
-parameters.
+an SRP/CS (6.2.11). The hazard → S/F/P → PLr step moved to the Lean kernel.
 
 **EU 2023/1230 (Clingo):** scope as machinery, a subset of Annex I (Part A
 items on AI and self-evolving safety, a few Part B items), the Art. 25

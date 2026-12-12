@@ -41,7 +41,7 @@ def dec1 (q : Rat) : String :=
   s!"{t / 10}.{t % 10}"
 
 def finding (f : Finding) : String :=
-  obj [("severity", str f.severity), ("code", str f.code), ("clause", str f.clause), ("subject", str f.subject), ("message", str f.message)]
+  obj [("severity", str f.severity), ("code", str f.code), ("clause", str f.clause), ("subject", str f.subject), ("related", str f.related), ("message", str f.message)]
 
 def mttfdBandStr (y : Rat) : String := MttfdBand y
 
@@ -59,7 +59,7 @@ def subsystem (s : SubsystemResult) : String :=
        ("findings", arr (s.findings.map finding))]
 
 def sfResult (sf : SafetyFunction) (r : SFResult) : String :=
-  obj [("id", str r.id), ("risk", str sf.risk.toString), ("occurrence_low", if sf.occurrenceLow then "true" else "false"),
+  obj [("id", str r.id), ("risk", str sf.params.toString), ("risk_declared", if sf.risk.isSome then "true" else "false"), ("occurrence_low", if sf.occurrenceLow then "true" else "false"),
        ("plr", str (toString r.plr)),
        ("pfh_lo", opt (fun x => str (sci x false)) r.pfhLo),
        ("pfh_hi", opt (fun x => str (sci x true)) r.pfhHi),
@@ -70,5 +70,20 @@ def sfResult (sf : SafetyFunction) (r : SFResult) : String :=
 
 def emit (ed : Edition) (sfs : List SafetyFunction) : IO Unit :=
   IO.println ("OPEN_SAFETY_JSON " ++ arr (sfs.map fun sf => sfResult sf (evaluate ed sf)))
+
+/-! ## PLr derivation (pass 1 of the runner: cheap, no PFH evaluation) -/
+
+def sevStr : Severity → String | .S1 => "S1" | .S2 => "S2"
+def freqStr : Frequency → String | .F1 => "F1" | .F2 => "F2"
+def avStr : Avoidance → String | .P1 => "P1" | .P2 => "P2"
+
+def params (r : RiskParams) : String :=
+  obj [("s", str (sevStr r.s)), ("f", str (freqStr r.f)), ("p", str (avStr r.p))]
+
+def emitPLr (ed : Edition) (hs : List Hazard) (sfs : List SafetyFunction) : IO Unit :=
+  IO.println ("OPEN_SAFETY_PLR_JSON " ++ obj [
+    ("hazards", arr (hs.map fun h => obj [("id", str h.id), ("params", params (hazardParams h)), ("plr", str (toString (hazardPLr h)))])),
+    ("safety_functions", arr (sfs.map fun sf => obj [("id", str sf.id), ("params", params sf.params),
+        ("declared", if sf.risk.isSome then "true" else "false"), ("plr", str (toString (sfPLr ed sf)))]))])
 
 end OpenSafety.ISO13849.Report

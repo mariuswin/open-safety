@@ -55,11 +55,25 @@ hazard/1 hazard_group/2 hazard_kind/2 hazard_zone/2 hazard_phase/2
 est(H, initial|residual, Severity, Exposure, Occurrence, Avoidance)
 residual_accepted/1 steps_1_2_impracticable/1
 measure/1 measure_step/2 measure_kind/2 mitigates/2 measure_sf/2 measure_ehsr/2
-sf/1 sf_kind/2 sf_hazard/2 sf_param(SF, s|f|p, Value)
+sf/1 sf_kind/2 sf_hazard/2 sf_param(SF, s|f|p, Value) sf_param_declared/1
 subsystem/2 subsystem_role/2 subsystem_device/2 subsystem_declared/1 supplier_doc/1
 evidence/1 evidence_addresses/2 evidence_status/2
-sf_verified/1 sf_failed/1                     (Lean kernel verdicts)
 ```
+
+and the results of the Lean kernel (ISO 13849-1), all computed before Clingo runs:
+
+```
+sf_verified/1 sf_failed/1        verdict: theorem sf_N_meets_PLr accepted / rejected
+hazard_plr(H, PL)                PLr of a hazard from its initial estimate   (theorem hz_N_PLr)
+sf_plr(SF, PL)                   PLr of a safety function                    (theorem sf_N_PLr)
+sf_pl(SF, PL)                    PL achieved, only for verified functions
+pl_rank(PL, 0..4)                a=0 … e=4, for comparisons in rules
+```
+
+`sf_param/3` carries the declared risk graph parameters, or — when the safety
+function omits `plr_inputs` (no `sf_param_declared/1`) — the parameters the
+kernel derived from its hazards. Packs should compare PLs via `pl_rank/2`,
+e.g. `pl_rank(P,R), R < 3` for "below PL d".
 
 and the derived predicates of the core engines: `risk/4`, `needs_reduction/1`,
 `mitigated/1`, `uses_step/2`, `primary/1`, `in_scope/0`, `ehsr_applies/1`,

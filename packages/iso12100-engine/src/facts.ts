@@ -22,9 +22,13 @@ function c(s: string): string {
   return v;
 }
 
-export interface SfVerdict { id: string; proved: boolean }
+/** Results of the Lean kernel that rule programs may consume (all kernel-proved). */
+export interface LeanFacts {
+  safetyFunctions: { id: string; proved: boolean; plr?: string; achieved?: string | null; params?: { s: string; f: string; p: string } }[];
+  hazards: { id: string; plr: string; proved: boolean }[];
+}
 
-export function compileFacts(model: Model, verdicts: SfVerdict[] = []): string {
+export function compileFacts(model: Model, lean: LeanFacts = { safetyFunctions: [], hazards: [] }): string {
   const out: string[] = [];
   const f = (s: string) => out.push(s + '.');
   const m = model.machine;
@@ -81,9 +85,11 @@ export function compileFacts(model: Model, verdicts: SfVerdict[] = []): string {
     f(`sf(${S})`);
     f(`sf_kind(${S},${c(sf.kind)})`);
     for (const h of sf.hazards) f(`sf_hazard(${S},${q(h)})`);
-    f(`sf_param(${S},s,${c(sf.plr_inputs.S)})`);
-    f(`sf_param(${S},f,${c(sf.plr_inputs.F)})`);
-    f(`sf_param(${S},p,${c(sf.plr_inputs.P)})`);
+    // risk graph parameters: declared, or (when omitted) as derived by the Lean kernel
+    const lp = lean.safetyFunctions.find((x) => x.id === sf.id)?.params;
+    const params = sf.plr_inputs ? { s: sf.plr_inputs.S, f: sf.plr_inputs.F, p: sf.plr_inputs.P } : lp;
+    if (params) for (const k of ['s', 'f', 'p'] as const) f(`sf_param(${S},${k},${c(params[k])})`);
+    if (sf.plr_inputs) f(`sf_param_declared(${S})`);
     for (const ss of sf.subsystems) {
       const SS = q(ss.id);
       f(`subsystem(${S},${SS})`);
@@ -102,9 +108,15 @@ export function compileFacts(model: Model, verdicts: SfVerdict[] = []): string {
     if (e.status) f(`evidence_status(${E},${c(e.status)})`);
   }
 
-  if (verdicts.length) {
-    out.push('', '% --- Lean kernel verdicts (ISO 13849-1)');
-    for (const v of verdicts) f(`${v.proved ? 'sf_verified' : 'sf_failed'}(${q(v.id)})`);
+  if (lean.safetyFunctions.length || lean.hazards.length) {
+    out.push('', '% --- Lean kernel results (ISO 13849-1): hazard_plr/sf_plr are statements of proved theorems; sf_pl is reported for verified functions only');
+    for (const r of ['a', 'b', 'c', 'd', 'e']) f(`pl_rank(${r},${'abcde'.indexOf(r)})`);
+    for (const h of lean.hazards) if (h.proved) f(`hazard_plr(${q(h.id)},${c(h.plr)})`);
+    for (const v of lean.safetyFunctions) {
+      f(`${v.proved ? 'sf_verified' : 'sf_failed'}(${q(v.id)})`);
+      if (v.plr) f(`sf_plr(${q(v.id)},${c(v.plr)})`);
+      if (v.achieved) f(`sf_pl(${q(v.id)},${c(v.achieved)})`);
+    }
   }
   out.push('');
   return out.join('\n');

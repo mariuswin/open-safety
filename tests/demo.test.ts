@@ -20,6 +20,10 @@ test('demo machine passes end to end', () => {
   assert.equal(sf1.proved, true);
   assert.equal(r.lean!.results.length, 2);
   assert.ok(r.lean!.results.every((x) => x.proved));
+  // hazard -> PLr: one proved theorem per hazard, and every machine theorem passes the axiom audit
+  assert.deepEqual(r.lean!.hazards.map((h) => `${h.id}:${h.plr}`), ['H-01:d', 'H-02:d', 'H-03:e', 'H-04:d', 'H-05:d', 'H-06:c']);
+  assert.equal(r.lean!.theorems.length, 12);
+  assert.ok(r.lean!.theorems.every((t) => t.proved && !t.axioms.includes('sorryAx')));
 
   // Clingo: ISO 12100 estimation and EU applicability
   const h3 = r.asp!.risks.filter((x) => x.hazard === 'H-03');
@@ -43,6 +47,8 @@ test('CLI dossier writes a CE dossier draft and exits 0', () => {
   assert.match(md, /# CE technical documentation — DRAFT/);
   assert.match(md, /not a certificate/);
   assert.match(md, /PASS — theorem `Machine.sf_1_meets_PLr` proved/);
+  assert.match(md, /\| H-03 \| serious \/ frequent \/ high \/ impossible \| S2 F2 P2 \| e \| `Machine.hz_3_PLr` ✔ proved \|/);
+  assert.match(md, /PLr covers every hazard \| `Machine.sf_1_covers_hazards` ✔ proved/);
   assert.match(md, /internal production control \(module A\)/);
   assert.match(md, /\| 1\.2\.4\.3 \| Emergency stop \| SF-02 \|/);
   // deterministic: a second run produces the identical file

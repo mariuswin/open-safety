@@ -137,7 +137,8 @@ export interface SafetyFunction {
   id: string; name: string; kind: string;
   hazards: string[];
   description?: string;
-  plr_inputs: { S: 'S1' | 'S2'; F: 'F1' | 'F2'; P: 'P1' | 'P2'; rationale: string; occurrence_low?: string };
+  /** Declared risk graph parameters. Omitted: the Lean kernel derives them from the hazards' estimates. */
+  plr_inputs?: { S: 'S1' | 'S2'; F: 'F1' | 'F2'; P: 'P1' | 'P2'; rationale: string; occurrence_low?: string };
   subsystems: Subsystem[];
   source: Source;
 }

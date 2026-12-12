@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export { compileFacts, q, type SfVerdict } from './facts.ts';
+export { compileFacts, q, type LeanFacts } from './facts.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** Rule files of the ISO 12100 engine, in load order. */
