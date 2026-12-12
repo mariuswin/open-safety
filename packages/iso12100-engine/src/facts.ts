@@ -135,6 +135,15 @@ export function compileFacts(model: Model, lean: LeanFacts = { safetyFunctions: 
     else if (e.integrity.sha256 !== e.sha256) f(`evidence_checksum_mismatch(${E})`);
   }
 
+  if (model.packData.length) {
+    out.push('', '% --- pack data (os:pack-data blocks, validated against the pack schema)');
+    const v = (x: string | number | boolean) => (typeof x === 'number' ? String(x) : typeof x === 'boolean' ? String(x) : q(x));
+    for (const d of model.packData) {
+      f(`pack_data(${q(d.pack)},${c(d.kind)},${q(d.id)})`);
+      for (const [k, val] of Object.entries(d.values)) for (const x of Array.isArray(val) ? val : [val]) f(`pack_value(${q(d.id)},${q(k)},${v(x)})`);
+    }
+  }
+
   if (lean.safetyFunctions.length || lean.hazards.length) {
     out.push('', '% --- Lean kernel results (ISO 13849-1): hazard_plr/sf_plr are statements of proved theorems; sf_pl is reported for verified functions only');
     for (const r of ['a', 'b', 'c', 'd', 'e']) f(`pl_rank(${r},${'abcde'.indexOf(r)})`);

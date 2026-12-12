@@ -5,10 +5,10 @@ import { createHash } from 'node:crypto';
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import type { Diagnostic, Evidence, Hazard, Limits, MachineFile, Measure, Model, ResolvedPack, SafetyFunction, Source } from './types.ts';
+import type { Diagnostic, Evidence, Hazard, Limits, MachineFile, Measure, Model, PackData, PackScalar, ResolvedPack, SafetyFunction, Source } from './types.ts';
 import { parseYamlWithLines, lineFor, YamlError } from './yaml.ts';
 import { extractBlocks } from './markdown.ts';
-import { validate, BLOCK_KINDS } from './validate.ts';
+import { validate, validateSchema, BLOCK_KINDS } from './validate.ts';
 import { loadPack } from './packs.ts';
 
 /** Machine types known without any pack. Packs add more via `machine_types`. */
@@ -83,6 +83,7 @@ export function loadProject(dir: string): LoadResult {
   const measures: Measure[] = [];
   const safetyFunctions: SafetyFunction[] = [];
   const evidence: Evidence[] = [];
+  const packData: PackData[] = [];
 
   for (const file of files) {
     const { blocks, errors } = extractBlocks(readFileSync(join(root, file), 'utf8'), file);
@@ -106,6 +107,19 @@ export function loadProject(dir: string): LoadResult {
         case 'hazard': hazards.push(item); break;
         case 'measure': measures.push(item); break;
         case 'safety-function': safetyFunctions.push(item); break;
+        case 'pack-data': {
+          const { id: pid, pack, kind, source: _s, ...values } = item;
+          const p = packs.find((x) => x.manifest.name === pack);
+          const def = p?.manifest.data?.[kind];
+          if (!p) { err('MODEL-PACK-DATA', `os:pack-data ${pid}: pack "${pack}" is not declared in machine.yaml`, source, pid); break; }
+          if (!def) { err('MODEL-PACK-DATA', `os:pack-data ${pid}: pack "${pack}" declares no data kind "${kind}" (known: ${Object.keys(p.manifest.data ?? {}).join(', ') || 'none'})`, source, pid); break; }
+          const schema = { additionalProperties: false, ...def.schema };
+          for (const e of validateSchema(values, schema)) {
+            err('MODEL-SCHEMA', `os:pack-data ${pid} (${pack}/${kind}) ${e.path || '/'}: ${e.message}`, { ...source, line: lineFor(b.lines, e.path) ?? b.line }, pid);
+          }
+          packData.push({ id: pid, pack, kind, values: values as Record<string, PackScalar | PackScalar[]>, source });
+          break;
+        }
         case 'evidence': {
           // YAML `source` is the issuer; `source` in the IR is the file:line location
           const { source: issuer, ...rest } = b.value as any;
@@ -131,6 +145,7 @@ export function loadProject(dir: string): LoadResult {
   measures.forEach((m) => claim(m.id, m.source));
   safetyFunctions.forEach((s) => { claim(s.id, s.source); s.subsystems.forEach((ss) => claim(ss.id, s.source)); });
   evidence.forEach((e) => claim(e.id, e.source));
+  packData.forEach((x) => claim(x.id, x.source));
 
   const zoneIds = new Set(lim?.zones.map((z) => z.id) ?? []);
   const hazardIds = new Set(hazards.map((h) => h.id));
@@ -177,6 +192,6 @@ export function loadProject(dir: string): LoadResult {
     if (!(p === root || p.startsWith(root + '/'))) err('MODEL-REF', `evidence ${e.id}: ref "${e.ref}" points outside the machine project`, e.source, e.id);
   }
 
-  const model: Model = { root, machine, limits: lim, hazards, measures, safetyFunctions, evidence, packs, files };
+  const model: Model = { root, machine, limits: lim, hazards, measures, safetyFunctions, evidence, packData, packs, files };
   return { model: diagnostics.some((d) => d.severity === 'error') ? null : model, diagnostics };
 }

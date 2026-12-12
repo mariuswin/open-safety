@@ -60,6 +60,7 @@ Every diagnostic has the form
 | `os:measure`           | measure | 3-step method `step`, `kind`, `mitigates`, `safety_function`, cited `ehsr` (ISO 12100 6) |
 | `os:safety-function`   | SF      | `hazards`, optional `plr_inputs` S/F/P + rationale (omit to let the kernel derive them from the hazards), subsystems input/logic/output (ISO 13849-1) |
 | `os:evidence`          | E       | a file in the project (`ref`) pinned by `sha256`, with `source` (issuer), `valid_until` (date or `indefinite`), `status`, `kind`; `addresses` Annex III sections, `supports` model ids |
+| `os:pack-data`         | any     | machine data a declared sector pack needs (`pack`, `kind` from its pack.yaml; integer units) |
 
 The full schema is `packages/core-schema/schema/open-safety.schema.json`;
 `examples/bench-drill/` is a complete, passing example. Quote EHSR numbers

@@ -84,6 +84,20 @@ function gapDiagnostics(model: Model, gaps: EvidenceGap[]): Diagnostic[] {
   return out;
 }
 
+/**
+ * Text of a diagnostic or pack check: a string, or `fmt(Template, Arg1, ...)`
+ * whose `{}` placeholders are filled with the arguments in order (lets rule
+ * programs report computed values, e.g. a required safety distance).
+ */
+export function text(t: Term): string {
+  if (typeof t === 'object' && t && (t as any).name === 'fmt' && (t as any).args.length >= 1) {
+    const [tpl, ...args] = (t as any).args as Term[];
+    let i = 0;
+    return s(tpl).replace(/\{\}/g, () => (i < args.length ? s(args[i++]) : '{}'));
+  }
+  return s(t);
+}
+
 const paramsOf = (risk: string) => { const [s, f, p] = risk.split(' '); return { s, f, p }; };
 const s = (t: Term) => (typeof t === 'object' ? JSON.stringify(t) : String(t));
 
@@ -101,7 +115,7 @@ function summarise(atoms: Atom[]): AspSummary {
     ehsrTitles,
     ehsrApplies: by('ehsr_applies').map((a) => s(a.args[0])).sort(sortE),
     ehsrAddressed: by('ehsr_addressed').map((a) => ({ ehsr: s(a.args[0]), by: s(a.args[1]) })).sort((x, y) => sortE(x.ehsr, y.ehsr) || x.by.localeCompare(y.by)),
-    packChecks: by('pack_check').map((a) => ({ pack: s(a.args[0]), id: s(a.args[1]), clause: s(a.args[2]), text: s(a.args[3]), status: s(a.args[4]) })),
+    packChecks: by('pack_check').map((a) => ({ pack: s(a.args[0]), id: s(a.args[1]), clause: s(a.args[2]), text: text(a.args[3]), status: s(a.args[4]) })),
     evidenceRequired: by('evidence_required').map((a) => ({ subject: s(a.args[0]), kind: s(a.args[1]), clause: s(a.args[2]), origin: originOf(a.args[3]) }))
       .sort((x, y) => sortE(x.subject, y.subject) || x.kind.localeCompare(y.kind)),
     evidenceGaps: by('evidence_gap').map((a) => ({ subject: s(a.args[0]), kind: s(a.args[1]), clause: s(a.args[2]), origin: originOf(a.args[3]), reason: s(a.args[4]) as EvidenceGap['reason'], evidence: s(a.args[5]) }))
@@ -116,7 +130,7 @@ export function sourceOf(model: Model, id: string | undefined): Source | undefin
   if (!id) return undefined;
   const hit = model.hazards.find((x) => x.id === id) ?? model.measures.find((x) => x.id === id)
     ?? model.safetyFunctions.find((x) => x.id === id || x.subsystems.some((ss) => ss.id === id))
-    ?? model.evidence.find((x) => x.id === id);
+    ?? model.evidence.find((x) => x.id === id) ?? model.packData.find((x) => x.id === id);
   if (hit) return hit.source;
   if (model.limits && (model.limits.phases.includes(id as any) || model.limits.zones.some((z) => z.id === id))) return model.limits.source;
   if (id === model.machine.machine.id) return { file: 'machine.yaml', line: 1 };
@@ -177,7 +191,8 @@ export function check(dir: string, opts: CheckOptions = {}): CheckResult {
       let origin = 'clingo';
       let args = a.args;
       if (a.name === 'pack_diag') { origin = `pack:${s(args[0])}`; args = args.slice(1); } else if (a.name !== 'diag') continue;
-      const [sev, code, clause, subject, related, message] = args.map(s);
+      const [sev, code, clause, subject, related] = args.slice(0, 5).map(s);
+      const message = text(args[5]);
       diagnostics.push({
         severity: sev as Diagnostic['severity'], code, clause, message,
         subject, related: related || undefined,

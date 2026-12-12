@@ -166,9 +166,22 @@ export interface Evidence {
   source: Source;
 }
 
+export interface PackDataKind { description: string; schema: Record<string, unknown> }
+
 export interface PackManifest {
   name: string; version: string; engine: string; description: string;
   standards?: string[]; machine_types?: string[]; rules: string[];
+  /** machine-specific data kinds, authored in `yaml os:pack-data` blocks */
+  data?: Record<string, PackDataKind>;
+}
+
+export type PackScalar = string | number | boolean;
+
+/** One `yaml os:pack-data` block. */
+export interface PackData {
+  id: string; pack: string; kind: string;
+  values: Record<string, PackScalar | PackScalar[]>;
+  source: Source;
 }
 
 export interface ResolvedPack {
@@ -189,6 +202,7 @@ export interface Model {
   measures: Measure[];
   safetyFunctions: SafetyFunction[];
   evidence: Evidence[];
+  packData: PackData[];
   packs: ResolvedPack[];
   /** model source files (relative) in load order */
   files: string[];

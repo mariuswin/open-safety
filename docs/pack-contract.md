@@ -5,9 +5,15 @@ the core engines, the way Terraform providers add resources: a machine project
 declares only the packs it needs, and nothing else is loaded.
 
 Real packs (ISO 10218 robots, SEMI S2/S8, EN 415 packaging, ISO 16090/23125
-machine tools, ISO 3691-4 AGVs, ...) live in **separate repositories**. This
-repository ships one illustrative pack, [`tests/template/example-pack`](../tests/template/example-pack),
-which doubles as the template for new packs and as a test fixture.
+machine tools, ISO 3691-4 AGVs, ...) are meant to live in **separate
+repositories**. This repository ships two packs:
+
+- [`tests/template/example-pack`](../tests/template/example-pack): an
+  illustrative pack that doubles as the template and a test fixture;
+- [`packs/press-iso16092`](../packs/press-iso16092): the first real sector
+  pack, for manually loaded presses (ISO 16092-1/-3, ISO 13855). It runs on
+  [`examples/hydraulic-press`](../examples/hydraulic-press). It is
+  experimental, and its clause references are marked `TODO(verify)`.
 
 ## Layout
 
@@ -29,6 +35,48 @@ which doubles as the template for new packs and as a test fixture.
 | `standards`     | standards whose *logic* the pack encodes (references only, never text) |
 | `machine_types` | machine-type slugs the pack provides (`machine.type` must come from the core vocabulary or a declared pack) |
 | `rules`         | list of `rules/<name>.lp` |
+| `data`          | optional: pack data kinds, `kind: { description, schema }` (see below) |
+
+## Pack data (`yaml os:pack-data`)
+
+Type-C rules need machine-specific numbers that the core vocabulary does not
+have, such as the detection capability, stopping performance and mounting
+distance of a light curtain. A pack declares **data kinds** in its manifest:
+
+```yaml
+data:
+  espe:
+    description: Light curtain guarding the tool area (ISO 13855 positioning)
+    schema:
+      type: object
+      required: [measure, detection_capability_mm, stopping_performance_ms, distance_mm]
+      properties:
+        measure: { $ref: "#/$defs/id" }
+        detection_capability_mm: { type: integer, minimum: 1 }
+        stopping_performance_ms: { type: integer, minimum: 1 }
+        distance_mm: { type: integer, minimum: 0 }
+```
+
+The machine project authors them in its Markdown files, next to the prose that
+explains them:
+
+````markdown
+```yaml os:pack-data
+id: ESPE-1
+pack: press-iso16092
+kind: espe
+measure: M-01
+detection_capability_mm: 14
+stopping_performance_ms: 180
+distance_mm: 400
+```
+````
+
+The loader validates each block against the pack's schema
+(`additionalProperties: false` by default) and reports errors at the block's
+`file:line`. Field types must be `integer`, `string` (including core `$ref`s
+such as `id`), `boolean` or arrays of those. ASP has no real numbers, so use
+integer units such as mm and ms. The pack loader rejects other types.
 
 ## Declaring packs in `machine.yaml`
 
@@ -62,6 +110,8 @@ evidence_valid_until(E, YYYYMMDD) evidence_days_left(E, N)    (absent for valid_
 evidence_file_missing/1 evidence_checksum_mismatch/1          (computed by the loader)
 measure_requires_evidence(M, Kind)
 as_of(YYYYMMDD) edition(iso13849_1, 2015|2023)
+pack_data(Pack, Kind, Id)                     one per os:pack-data block
+pack_value(Id, Key, Value)                    one per field (per element for arrays); Key is a string
 ```
 
 and the results of the Lean kernel (ISO 13849-1), all computed before Clingo runs:
@@ -103,8 +153,19 @@ evidence of `Kind` (`test_report`, `measurement`, `validation_report`,
 `EVIDENCE-MISSING` / `EVIDENCE-UNUSABLE` with the pack's `Clause`; the pack
 cannot mark evidence as sufficient itself.
 
-`Severity` is `error | warning | info`; `Subject` should be a model id so the
-CLI can point at `file:line`. Every check needs a `Clause` reference.
+`Severity` is `error | warning | info`; `Subject` should be a model id (an
+`os:pack-data` id works too) so the CLI can point at `file:line`. Every check
+needs a `Clause` reference.
+
+`Message` (and the `Text` of a check) is a string, or `fmt(Template, Arg, ...)`:
+the CLI fills each `{}` with the next argument. This lets rules report
+computed values, for example
+`fmt("installed at {} mm; ISO 13855 requires at least {} mm", X, S)`.
+
+A pack may also add **Annex I mappings** for the machine types it provides:
+`annex_i_type(presses_cold_metal, "press_cold_metal_manual").` The core then
+derives the Annex I listing and the conformity route. A pack can only add
+listings, never remove one.
 
 ## Rules the loader enforces
 
@@ -123,6 +184,23 @@ CLI can point at `file:line`. Every check needs a `Clause` reference.
 - Encode the logic of a standard with clause references; never copy standard
   text or tables (they are copyrighted).
 - Ship mutation tests: a passing and a failing machine fixture per rule.
+
+## Gaps found by the press pack
+
+Writing `press-iso16092` against the v0 contract showed what a real Type-C
+pack needs:
+
+| Gap | Resolution |
+|---|---|
+| no place for machine-specific numbers (ESPE resolution, stopping time, distance) | **added:** pack data kinds + `os:pack-data` blocks → `pack_data/3`, `pack_value/3` |
+| diagnostics could not report computed values (the required distance) | **added:** `fmt(Template, Args...)` messages |
+| the core hard-coded pack machine types in its Annex I table | **changed:** packs state `annex_i_type/2` themselves (the press mapping moved into the pack) |
+| light curtains (person-detecting devices, an Annex I Part B product) had no device type | **added:** core device `espe`; it needs a supplier DoC like a safety logic unit |
+| Type-C evidence (stopping-time measurement) could not be required | **added with evidence as code:** `pack_requires_evidence/4` |
+| PLr / PL from the kernel not visible to rules | **added:** `hazard_plr/2`, `sf_plr/2`, `sf_pl/2`, `pl_rank/2` |
+| a Type-C **minimum PL** cannot enter the kernel's PLr theorem | open: PRESS-2 checks the kernel's PL achieved in Clingo. Planned: a kernel extension point `minimumPL` supplied as pack *data* (never pack proofs), so the floor becomes part of `sf_N_PLr` |
+| packs cannot extend closed vocabularies (measure kinds such as "slide restraint", hazard group lists) | open: the press uses kind `other` plus a reference in pack data. Planned: manifest `vocabulary` entries mapped onto core kinds |
+| EHSR coverage: 1.4.3 (protective devices), 1.6.1 (maintenance) not encoded; 1.5.1 applies only when `drive: electric`, which misses hydraulic machines with electrical equipment | open (EU engine coverage, not pack contract) |
 
 ## Not in v0
 

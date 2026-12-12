@@ -94,10 +94,18 @@ export function validate(value: unknown, def: string): SchemaError[] {
   return errors;
 }
 
+/** Validate `value` against an inline schema (pack data schemas); `$ref`s resolve against the core `$defs`. */
+export function validateSchema(value: unknown, schema: Record<string, unknown>): SchemaError[] {
+  const errors: SchemaError[] = [];
+  check(value, schema, '', errors);
+  return errors;
+}
+
 export const BLOCK_KINDS: Record<string, string> = {
   limits: 'limits',
   hazard: 'hazard',
   measure: 'measure',
   'safety-function': 'safetyFunction',
   evidence: 'evidence',
+  'pack-data': 'packData',
 };

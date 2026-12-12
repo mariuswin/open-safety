@@ -51,6 +51,25 @@ export function satisfies(version: string, range: string): boolean {
   return true;
 }
 
+const SCALAR_TYPES = new Set(['integer', 'string', 'boolean']);
+
+/** A pack data kind must be an object schema whose fields are ASP-representable scalars or arrays of them. */
+function checkDataKind(kind: string, def: unknown): string[] {
+  const out: string[] = [];
+  if (!/^[a-z][a-z0-9_]*$/.test(kind)) out.push('kind must be a slug');
+  const d = def as { description?: unknown; schema?: Record<string, any> };
+  if (typeof d?.description !== 'string') out.push('needs a description');
+  const sc = d?.schema;
+  if (!sc || sc.type !== 'object' || typeof sc.properties !== 'object') { out.push('schema must be {type: object, properties: {...}}'); return out; }
+  for (const [k, p] of Object.entries(sc.properties as Record<string, any>)) {
+    if (['id', 'pack', 'kind'].includes(k)) { out.push(`field "${k}" is reserved`); continue; }
+    if (p?.$ref) continue; // core $defs (id, text, slug) are strings
+    const t = p?.type === 'array' ? p.items?.type ?? (p.items?.$ref ? 'string' : undefined) : p?.type ?? (p?.enum ? 'string' : undefined);
+    if (!SCALAR_TYPES.has(t)) out.push(`field "${k}": type must be integer, string, boolean or an array of those (ASP has no reals; scale to integer units such as mm or ms)`);
+  }
+  return out;
+}
+
 export function loadPack(ref: PackRef, machineRoot: string): { pack: ResolvedPack | null; diagnostics: Diagnostic[] } {
   const diagnostics: Diagnostic[] = [];
   const src = { file: 'machine.yaml', line: 1 };
@@ -79,6 +98,10 @@ export function loadPack(ref: PackRef, machineRoot: string): { pack: ResolvedPac
   if (ref.version && !satisfies(manifest.version, ref.version)) err('PACK-VERSION', `pack "${ref.name}" is version ${manifest.version}, machine.yaml requires ${ref.version}`);
   if (!satisfies(ENGINE_VERSION, manifest.engine)) err('PACK-ENGINE', `pack "${ref.name}" requires engine ${manifest.engine}, this is ${ENGINE_VERSION}`);
 
+  for (const [kind, def] of Object.entries(manifest.data ?? {})) {
+    for (const m of checkDataKind(kind, def)) err('PACK-MANIFEST', `pack "${ref.name}" pack.yaml /data/${kind}: ${m}`);
+  }
+
   const ruleFiles: string[] = [];
   for (const rel of manifest.rules) {
     const p = join(dir, rel);
@@ -90,7 +113,7 @@ export function loadPack(ref: PackRef, machineRoot: string): { pack: ResolvedPac
         if (code.includes(d)) err('PACK-FORBIDDEN', `pack "${ref.name}" ${rel}:${i + 1}: directive ${d} is not allowed in pack rules`);
       }
       if (FORBIDDEN_HEADS.test(code) || /^\s*in_scope\b/.test(code)) {
-        err('PACK-FORBIDDEN', `pack "${ref.name}" ${rel}:${i + 1}: packs must not derive core output predicates; report through pack_diag/7 and pack_check/5`);
+        err('PACK-FORBIDDEN', `pack "${ref.name}" ${rel}:${i + 1}: packs must not derive core output predicates; report through pack_check/5, pack_diag/7 and pack_requires_evidence/4`);
       }
     });
     ruleFiles.push(p);

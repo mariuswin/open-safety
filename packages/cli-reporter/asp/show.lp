@@ -14,7 +14,7 @@
 #defined as_of/1. #defined edition/2. #defined measure_requires_evidence/2. #defined pack_requires_evidence/4.
 #defined sf_verified/1. #defined sf_failed/1. #defined sf_param_declared/1.
 #defined pl_rank/2. #defined hazard_plr/2. #defined sf_plr/2. #defined sf_pl/2.
-#defined pack_diag/7. #defined pack_check/5.
+#defined pack_diag/7. #defined pack_check/5. #defined pack_data/3. #defined pack_value/3.
 
 #show diag/6.
 #show pack_diag/7.

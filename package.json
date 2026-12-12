@@ -18,6 +18,7 @@
     "open-safety": "node packages/cli-reporter/src/cli.ts",
     "build:lean": "cd packages/iso13849-lean && lake build OpenSafety OpenSafetyTests",
     "check:demo": "node packages/cli-reporter/src/cli.ts check examples/bench-drill",
+    "check:press": "node packages/cli-reporter/src/cli.ts check examples/hydraulic-press",
     "demo": "node packages/cli-reporter/src/cli.ts dossier examples/bench-drill",
     "typecheck": "tsc -p .",
     "test": "npm run typecheck && npm run build:lean && node --test --test-concurrency=4 \"tests/**/*.test.ts\""

@@ -1,0 +1,61 @@
+# Sector pack: manually loaded presses for the cold working of metal.
+# Encodes the LOGIC of the cited clauses by reference; no standard text or tables.
+# Every clause reference marked TODO(verify) must be checked against a licensed copy.
+name: press-iso16092
+version: 0.1.0
+engine: ">=0.1.0 <0.2.0"
+description: >
+  Type-C rules for manually loaded presses for the cold working of metal
+  (ISO 16092-1 general requirements, ISO 16092-3 hydraulic presses) and the
+  positioning of electro-sensitive protective equipment (ISO 13855). Maps the
+  machine type to EU 2023/1230 Annex I Part B.
+standards:
+  - ISO 16092-1:2017
+  - ISO 16092-3:2017
+  - ISO 13855:2010
+machine_types: [press_cold_metal_manual]
+rules:
+  - rules/press.lp
+data:
+  press:
+    description: Press characteristics the Type-C rules need (one block per machine).
+    schema:
+      type: object
+      required: [tool_zone, stroke_mm, closing_speed_mm_s, slide_restraint]
+      properties:
+        tool_zone:
+          $ref: "#/$defs/id"
+          description: id of the tool-area zone declared in os:limits
+        stroke_mm:
+          type: integer
+          minimum: 0
+        closing_speed_mm_s:
+          type: integer
+          minimum: 0
+        slide_restraint:
+          $ref: "#/$defs/id"
+          description: measure id of the mechanical restraint device against gravity fall of the slide
+  espe:
+    description: >
+      Electro-sensitive protective equipment (light curtain) guarding the tool
+      area, with the data ISO 13855 needs to position it. Integer units.
+    schema:
+      type: object
+      required: [measure, detection_capability_mm, stopping_performance_ms, distance_mm, approach]
+      properties:
+        measure:
+          $ref: "#/$defs/id"
+          description: the os:measure (kind protective_device) this ESPE realises
+        detection_capability_mm:
+          type: integer
+          minimum: 1
+        stopping_performance_ms:
+          type: integer
+          minimum: 1
+          description: overall system stopping performance T (ESPE response time + press stopping time), as measured
+        distance_mm:
+          type: integer
+          minimum: 0
+          description: installed distance from the detection zone to the nearest danger point
+        approach:
+          enum: [perpendicular]

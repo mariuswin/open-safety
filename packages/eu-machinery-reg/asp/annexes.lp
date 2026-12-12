@@ -31,15 +31,17 @@ annex_i_entry(presses_cold_metal,          b, "Presses for the cold working of m
 annex_i_entry(vehicle_servicing_lifts,     b, "Vehicle servicing lifts").
 annex_i_entry(lifting_persons,             b, "Devices for the lifting of persons or of persons and goods with a hazard of falling from a vertical height of more than three metres").
 
-% Machine types (from packs) that fall under an Annex I entry. Packs extend this.
-% annex_i_type(Slug, MachineTypeString)
+% Machine types that fall under an Annex I entry: annex_i_type(Slug, MachineTypeString).
+% The sector pack that provides a machine type states this mapping itself
+% (e.g. packs/press-iso16092 maps "press_cold_metal_manual" to presses_cold_metal);
+% a pack can only add listings, never remove one. Entries without a pack yet:
 annex_i_type(circular_saws_woodworking, "circular_saw_woodworking").
-annex_i_type(presses_cold_metal, "press_cold_metal_manual").
 annex_i_type(vehicle_servicing_lifts, "vehicle_servicing_lift").
 
 % Devices inside the machine that are themselves Annex I products when placed
 % on the market separately.
 annex_i_device(logic_units_safety, safety_logic_unit).
+annex_i_device(person_detection_devices, espe).
 
 % Devices that are safety components (Annex II, indicative list) — v0 subset.
-safety_component_device(interlock_switch; estop_device; safety_logic_unit).
+safety_component_device(interlock_switch; estop_device; safety_logic_unit; espe).

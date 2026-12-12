@@ -552,13 +552,15 @@
             "sensor",
             "interlock_switch",
             "estop_device",
+            "espe",
             "safety_logic_unit",
             "plc",
             "contactor",
             "valve",
             "drive",
             "other"
-          ]
+          ],
+          "description": "Device type; espe = electro-sensitive protective equipment (light curtain, laser scanner), a person-detecting protective device (EU 2023/1230 Annex I Part B)."
         },
         "pl_declared": {
           "enum": [
@@ -867,6 +869,10 @@
             "type": "string",
             "pattern": "^rules/[A-Za-z0-9_-]+\\.lp$"
           }
+        },
+        "data": {
+          "type": "object",
+          "description": "Pack data kinds: machine-specific data the pack's rules read, authored in `yaml os:pack-data` blocks. Map of kind slug -> { description, schema }. Schemas use the core keyword subset; values must be integers, strings, booleans or arrays of those (ASP has no reals)."
         }
       }
     },
@@ -884,6 +890,27 @@
         "validation_report",
         "other"
       ]
+    },
+    "packData": {
+      "type": "object",
+      "description": "Machine-specific data for a sector pack (kind declared in the pack's pack.yaml under data). Fields other than id/pack/kind are validated against the pack's schema.",
+      "required": [
+        "id",
+        "pack",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "pack": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "kind": {
+          "$ref": "#/$defs/slug"
+        }
+      }
     }
   }
 }

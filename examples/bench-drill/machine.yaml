@@ -29,7 +29,7 @@ regulations: [eu-2023-1230]
 standards:
   - ref: EN ISO 12100:2010
     scope: risk assessment and risk reduction
-  - ref: EN ISO 13849-1:2015
+  - ref: EN ISO 13849-1:2023
     scope: safety-related parts of the control system
   - ref: EN 60204-1:2018
     scope: electrical equipment

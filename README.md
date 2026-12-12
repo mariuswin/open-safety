@@ -139,6 +139,7 @@ flowchart TB
 | [`packages/iso13849-lean`](packages/iso13849-lean) | Lean 4 kernel for PLr and PL achieved; IR → Lean compiler and runner |
 | [`packages/cli-reporter`](packages/cli-reporter) | CLI, report formatting, CE dossier generator, agent context bridge |
 | [`tests/template/example-pack`](tests/template/example-pack) | illustrative sector pack: template and test fixture ([contract](docs/pack-contract.md)) |
+| [`packs/press-iso16092`](packs/press-iso16092) | sector pack for manually loaded presses (ISO 16092-1/-3, ISO 13855 safety distance), experimental; example machine [`examples/hydraulic-press`](examples/hydraulic-press) |
 
 It is one monorepo with lockstep versions. TypeScript runs through Node 24's
 built-in type stripping, so there is no build step. The only runtime
