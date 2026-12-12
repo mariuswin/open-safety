@@ -106,32 +106,24 @@ See [`examples/bench-drill`](examples/bench-drill) for a full model and
 
 ## Architecture
 
-```
- machine.yaml + safety/*.md   (humans & agents edit ONLY these)
-              │
-              ▼
- ┌───────────────────────────────┐
- │ core-schema                   │  strict YAML subset · JSON Schema · ids/refs
- │  loader → IR (Model)          │  (no normative judgement here)
- └──────────────┬────────────────┘
-        ┌───────┴──────────────────────────┐
-        ▼                                  ▼
- ┌──────────────────────┐        ┌────────────────────────────┐
- │ iso13849-lean        │        │ iso12100-engine            │
- │  IR → Machine.lean   │        │  IR → facts.lp             │
- │  (data + 1 fixed     │verdicts│  + method.lp, iso12100.lp  │
- │   theorem per SF)    │───────▶│ eu-machinery-reg           │
- │  Lean kernel proves  │ facts  │  annexes.lp, regulation.lp │
- │  `(evaluate sf).pass │        │ sector packs (declared)    │
- │   = true` by decide  │        │  rules/*.lp → pack_check   │
- └──────────┬───────────┘        └─────────────┬──────────────┘
-            │      ISO 13849-1 results          │ risk, route, EHSR, diag/6
-            └──────────────┬────────────────────┘
-                           ▼
-              ┌───────────────────────────┐
-              │ cli-reporter              │  diagnostics with file:line + clause
-              │  check · dossier · context│  CE dossier draft (Markdown)
-              └───────────────────────────┘
+```mermaid
+flowchart TB
+    src["machine.yaml + safety/*.md<br><i>humans & agents edit ONLY these</i>"]
+
+    core["<b>core-schema</b><br>loader → IR (Model)<br>strict YAML subset · JSON Schema · ids/refs<br><i>no normative judgement here</i>"]
+
+    lean["<b>iso13849-lean</b><br>IR → Machine.lean — data + 1 fixed theorem per SF<br>Lean kernel proves <code>(evaluate sf).pass = true</code> by decide"]
+
+    asp["<b>iso12100-engine</b><br>IR → facts.lp + method.lp, iso12100.lp<br>eu-machinery-reg: annexes.lp, regulation.lp<br>sector packs (declared)<br>rules/*.lp → pack_check"]
+
+    rep["<b>cli-reporter</b><br>check · dossier · context<br>diagnostics with file:line + clause<br>CE dossier draft (Markdown)"]
+
+    src --> core
+    core --> lean
+    core --> asp
+    lean -- "verdicts · facts" --> asp
+    lean -- "ISO 13849-1 results" --> rep
+    asp -- "risk, route, EHSR, diag/6" --> rep
 ```
 
 | Package | What it is |
