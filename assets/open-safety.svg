@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- open-safety icon: a shield (safety) carrying a check mark (verdict),
+     sealed with the end-of-proof square (the kernel proved it). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title">
+  <title id="title">open-safety</title>
+  <rect width="512" height="512" rx="112" fill="#0F2A3D"/>
+  <path d="M256 64 L408 116 V244 C408 340 342 410 256 446 C170 410 104 340 104 244 V116 Z" fill="#17B890"/>
+  <path d="M170 256 L234 318 L346 192" fill="none" stroke="#FFFFFF" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="388" y="388" width="60" height="60" fill="#F5B700"/>
+</svg>

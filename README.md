@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/open-safety.svg" alt="open-safety logo" width="128"></p>
+
 # open-safety
 
 > [!WARNING]
