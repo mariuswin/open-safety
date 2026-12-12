@@ -16,7 +16,7 @@
   },
   "scripts": {
     "open-safety": "node packages/cli-reporter/src/cli.ts",
-    "build:lean": "cd packages/iso13849-lean && lake build",
+    "build:lean": "cd packages/iso13849-lean && lake build OpenSafety OpenSafetyTests",
     "check:demo": "node packages/cli-reporter/src/cli.ts check examples/bench-drill",
     "demo": "node packages/cli-reporter/src/cli.ts dossier examples/bench-drill",
     "typecheck": "tsc -p .",

@@ -16,7 +16,7 @@ test('kernel library builds with all proofs', () => {
 });
 
 test('kernel sources contain no sorry / axioms / native_decide', () => {
-  for (const f of ['Basic', 'PLr', 'Hazard', 'Markov', 'PFH', 'Achieved', 'Report']) {
+  for (const f of ['Basic', 'PLr', 'Hazard', 'Markov', 'PFH', 'Achieved', 'Report', 'Spec']) {
     const src = readFileSync(join(KERNEL_DIR, 'OpenSafety', 'ISO13849', `${f}.lean`), 'utf8');
     assert.doesNotMatch(src, /\bsorry\b|\baxiom\b|native_decide/, f);
   }

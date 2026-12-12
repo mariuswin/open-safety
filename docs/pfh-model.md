@@ -40,6 +40,38 @@ Models (states, rates per hour, λ = 1/MTTFd):
   that arrives first is a hazardous event.
 - **Category 3 / 2 with DC high:** credited as DC medium (no Annex K column).
 
+## Specification and refinement proofs
+
+This document is the specification of the kernel's quantitative part.
+[`Spec.lean`](../packages/iso13849-lean/OpenSafety/ISO13849/Spec.lean)
+transcribes it, and the normative bands it relies on, as declarative
+definitions. It then proves **for all inputs** that the executable code in
+`PFH.lean` and `Achieved.lean` matches them:
+
+| What | Spec | Theorems |
+|---|---|---|
+| PL bands by PFH (2015 4.5.1 / 2023 6.1.1) | `bandLo`, `bandHi`, `InBand` | `plOfPFH_complete`, `plOfPFH_sound`, `plOfPFH_none`, `plOfPFH_antitone`, `bands_contiguous`, `maxPFH_is_bandHi` |
+| DC bands, key values (4.5.3 / 6.1.5) | `InDC` | `dcBand_spec`, `dc_key_lower` (the key never exceeds the real DCavg), `dc_key_in_band`, `dc_keys_spec` |
+| MTTFd bands and caps (4.5.2 / 6.1.4) | `InMttfd` | `mttfdBand_sound`, `mttfdCap_spec` |
+| Maximum PL per category | `maxPLSpec` | `maxPL_spec`, `capped_le_max` |
+| Annex C (B10d) | MTTFd = B10d / (0.1 n_op), T10d = B10d / n_op | `nop_spec`, `b10d_mttfd`, `b10d_t10d` |
+| Annex D.2 symmetrisation | 2/3 (a + b − ab/(a + b)) | `symmetrise_spec`, `symmetrise_equal` |
+| Assumptions table above | constants | `mission_spec`, `beta_spec`, `demand_spec`, `cat2_test_spec`, `margin_spec` |
+| Models above | `cat34Spec`, `cat2Spec` (rate tables written as in this document) | `cat34Model_spec`, `cat2Model_spec`, `catB1_spec`, `cat23_dc_high_as_medium` |
+
+**Interpretation, flagged for review:** a PFH below 10⁻⁸ /h is classified as
+PL e (`plOfPFH_e_lower`). The literal band for PL e starts at 10⁻⁸.
+
+**Match with the normative table.** The library
+[`OpenSafetyTests/AnnexK.lean`](../packages/iso13849-lean/OpenSafetyTests/AnnexK.lean)
+holds one theorem per Annex K anchor point below (`anchor_3M_30`, …). Each
+states that the kernel's proved upper bound is ≥ the published value and
+within the column's documented deviation. `kernel_PL_conservative` turns any
+anchor into "the kernel never claims a better PL than the table". `npm test`
+builds this library, so every anchor is re-proved by the kernel on each run.
+`tests/spec.test.ts` introduces a wrong band threshold and a wrong model rate
+into a copy of the kernel and checks that the spec proofs reject both.
+
 ## How the kernel evaluates them
 
 The expected number of hazardous events is computed as **guaranteed lower and
@@ -71,7 +103,9 @@ IFA PLC disc, identical to Annex K Table K.1, plus the Cat 4 extension up to
 | Cat 3, DC medium | 38 | 1.006 – 1.065 |
 | Cat 4, DC high (30–2500 y) | 18 | 1.013 – 1.035 |
 
-`tests/annex-k.test.ts` re-checks 24 anchor points on every test run.
+24 of these points are kernel theorems (`OpenSafetyTests/AnnexK.lean`), and
+`tests/annex-k.test.ts` cross-checks the same points through compiled
+evaluation.
 
 **Known gap:** category 3 with DC low is up to 29 % conservative at low MTTFd.
 At high MTTFd (≥ 62 y) it is within 4 %. The IFA's exact Cat 3 model is not

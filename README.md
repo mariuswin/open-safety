@@ -175,9 +175,13 @@ method, computed with exact rationals:
   of the PL band is used.
 - **Safety function:** the PFH sum, with the PL capped by the weakest
   subsystem.
-- **Proofs:** risk-graph monotonicity, band data checks, `pass_sound` and
-  `pass_covers_hazards`. Every verdict is a `decide +kernel` theorem, and the
-  runner audits each machine theorem with `#print axioms`: a proof that rests
+- **Proofs:** risk-graph monotonicity, `pass_sound` and
+  `pass_covers_hazards`. `Spec.lean` restates the PL, DC and MTTFd bands, the
+  category caps, the Annex C/D formulas and the PFH model rate tables from
+  [docs/pfh-model.md](docs/pfh-model.md) declaratively, and proves for all
+  inputs that the implementation matches them. 24 Annex K anchor points are
+  kernel theorems (`OpenSafetyTests/AnnexK.lean`). Every verdict is a
+  `decide +kernel` theorem, and the runner audits each machine theorem with `#print axioms`: a proof that rests
   on `sorryAx` or on a non-kernel axiom is not counted as proved.
 
 **Not encoded yet:**

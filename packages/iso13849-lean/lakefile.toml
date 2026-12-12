@@ -4,3 +4,7 @@ defaultTargets = ["OpenSafety"]
 
 [[lean_lib]]
 name = "OpenSafety"
+
+# Validation theorems (Annex K anchors). Not imported by the kernel; built by `npm test`.
+[[lean_lib]]
+name = "OpenSafetyTests"
